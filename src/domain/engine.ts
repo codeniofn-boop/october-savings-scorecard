@@ -1,0 +1,99 @@
+import Papa from 'papaparse';
+
+export const categories = ['housing', 'groceries', 'dining', 'transport', 'subscriptions', 'shopping', 'utilities', 'health', 'entertainment', 'travel', 'fees', 'income', 'other'] as const;
+export type Category = typeof categories[number];
+export const categoryLabels: Record<Category, string> = { housing: 'Housing', groceries: 'Groceries', dining: 'Dining & delivery', transport: 'Transport', subscriptions: 'Subscriptions', shopping: 'Shopping', utilities: 'Bills & utilities', health: 'Health', entertainment: 'Entertainment', travel: 'Travel', fees: 'Fees & interest', income: 'Income', other: 'Other' };
+export const fixedCategories: Category[] = ['housing', 'subscriptions', 'utilities', 'fees'];
+export interface Transaction { id: string; date: string; merchant: string; description: string; amount: number; category: Category; excluded: boolean; sample: boolean; }
+export interface Goal { name: string; amount: number; date: string; income: number | null; startingSavings: number; }
+export interface Change { id: string; category: Category; title: string; description: string; baseline: number; target: number; savings: number; difficulty: 'Easy' | 'Moderate'; metric: 'count' | 'spend'; }
+export interface Commitment extends Change { startedMonth: string; }
+export interface Mapping { date: string; description: string; amount: string; debit: string; credit: string; dateOrder: 'MDY' | 'DMY'; expensePositive: boolean; }
+export interface ParseResult { transactions: Transaction[]; headers: string[]; rows: Record<string, string>[]; mapping: Mapping; needsMapping: boolean; rejected: number; }
+export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
+export const maskSensitive = (s: string) => s.replace(/\b(?:\d[ -]?){9,19}\b/g, '[masked]');
+export const normalizeMerchant = (s: string) => maskSensitive(s).toLowerCase().replace(/\b(pos|purchase|debit|card|payment)\b/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+const rules: [RegExp, Category][] = [ [/payroll|salary|direct deposit/, 'income'], [/rent|mortgage/, 'housing'], [/whole foods|trader joe|grocery|market|aldi|kroger/, 'groceries'], [/doordash|uber eats|restaurant|cafe|coffee|chipotle|sweetgreen|pizza/, 'dining'], [/uber|lyft|shell|transit|gas|metro/, 'transport'], [/netflix|spotify|hulu|adobe|icloud|gym|fitness/, 'subscriptions'], [/amazon|target|zara|nike|store/, 'shopping'], [/electric|water|internet|verizon|utility/, 'utilities'], [/pharmacy|doctor|dental|cvs/, 'health'], [/cinema|theater|concert/, 'entertainment'], [/airline|hotel|airbnb/, 'travel'], [/overdraft|interest|late fee|bank fee/, 'fees'] ];
+export function categorize(description: string): Category { const merchant = normalizeMerchant(description); return rules.find(([r]) => r.test(merchant))?.[1] ?? 'other'; }
+export function excluded(description: string) { return /\btransfer\b|credit card payment|card autopay|payment thank you/i.test(description); }
+export function parseDate(input: string, order: 'MDY' | 'DMY' = 'MDY'): string | null {
+  let year: number, month: number, day: number;
+  const iso = input.trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  const local = input.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+  if (iso) { year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]); }
+  else if (local) { year = Number(local[3]); if (year < 100) year += 2000; month = Number(order === 'MDY' ? local[1] : local[2]); day = Number(order === 'MDY' ? local[2] : local[1]); }
+  else return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return d.toISOString().slice(0, 10);
+}
+export function parseAmount(value: string): number | null { const cleaned = value.trim().replace(/[$£€,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); if (!cleaned || !/^[+-]?\d+(\.\d{1,2})?$/.test(cleaned)) return null; return Math.round(Number(cleaned) * 100); }
+export function fingerprint(t: Pick<Transaction, 'date' | 'merchant' | 'amount'>) { return `${t.date}|${t.merchant}|${t.amount}`; }
+export function deduplicate(existing: Transaction[], incoming: Transaction[]) { const found = new Set(existing.map(t => t.id)); return [...existing, ...incoming.filter(t => { if (found.has(t.id)) return false; found.add(t.id); return true; })]; }
+export function parseCSV(text: string, custom?: Mapping, sample = false): ParseResult {
+  const parsed = Papa.parse<Record<string, string>>(text.replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: 'greedy', transformHeader: h => h.trim() });
+  const headers = parsed.meta.fields ?? [];
+  const find = (pattern: RegExp) => headers.find(h => pattern.test(h)) ?? '';
+  const mapping: Mapping = custom ?? { date: find(/^(transaction |posting |posted )?date$/i), description: find(/description|merchant|memo|payee|details/i), amount: find(/^amount$|transaction amount/i), debit: find(/debit|withdrawal|charge/i), credit: find(/credit|deposit/i), dateOrder: 'MDY', expensePositive: false };
+  const validColumns = Boolean(mapping.date && mapping.description && (mapping.amount || (mapping.debit && mapping.credit)));
+  const transactions: Transaction[] = [];
+  const counts = new Map<string, number>(); let rejected = 0;
+  for (const row of parsed.data) {
+    const date = parseDate(row[mapping.date] ?? '', mapping.dateOrder);
+    const description = maskSensitive(row[mapping.description] ?? '').trim();
+    let amount = mapping.amount ? parseAmount(row[mapping.amount] ?? '') : null;
+    if (!mapping.amount) { const debit = parseAmount(row[mapping.debit] ?? '') ?? 0; const credit = parseAmount(row[mapping.credit] ?? '') ?? 0; amount = Math.abs(credit) - Math.abs(debit); }
+    if (!validColumns || !date || !description || amount === null || amount === 0) { rejected++; continue; }
+    if (mapping.expensePositive) amount = -amount;
+    const merchant = normalizeMerchant(description); const key = fingerprint({ date, merchant, amount }); const occurrence = (counts.get(key) ?? 0) + 1; counts.set(key, occurrence);
+    transactions.push({ id: `${key}|${occurrence}`, date, merchant, description, amount, category: amount > 0 ? 'income' : categorize(description), excluded: excluded(description), sample });
+  }
+  const ambiguousDates = !custom && parsed.data.some(row => { const value = row[mapping.date] ?? ''; const match = value.match(/^(\d{1,2})[-/](\d{1,2})[-/]/); return match && Number(match[1]) <= 12 && Number(match[2]) <= 12; });
+  // An explicit mapping confirms dates and signs; default detection remains conservative.
+  return { transactions, headers, rows: parsed.data, mapping, needsMapping: !validColumns || rejected > 0 || Boolean(ambiguousDates) || parsed.errors.length > 0, rejected };
+}
+export function monthsBetween(start: string, end: string) { const a = start.split('-').map(Number), b = end.split('-').map(Number); return ((b[0] ?? 0) - (a[0] ?? 0)) * 12 + (b[1] ?? 0) - (a[1] ?? 0) + 1; }
+export function addMonths(month: string, count: number) { const [y = 2026, m = 1] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + count, 1)).toISOString().slice(0, 10); }
+export function recurringCharges(transactions: Transaction[]) {
+  const groups = new Map<string, Transaction[]>();
+  transactions.filter(t => t.amount < 0 && !t.excluded).forEach(t => groups.set(t.merchant, [...(groups.get(t.merchant) ?? []), t]));
+  return [...groups.entries()].flatMap(([merchant, unsorted]) => {
+    const rows = [...unsorted].sort((a,b) => a.date.localeCompare(b.date)); const uniqueMonths = new Set(rows.map(t => t.date.slice(0,7)));
+    const dates = [...new Set(rows.map(t => t.date))]; const intervals = dates.slice(1).map((d,i) => (Date.parse(d) - Date.parse(dates[i] ?? d)) / 86400000);
+    if (uniqueMonths.size < 2 || !intervals.some(d => d >= 25 && d <= 35)) return [];
+    const first = rows[0], last = rows.at(-1); if (!first || !last) return [];
+    const monthly: Record<string, Transaction[]> = {}; rows.forEach(t => { const m = t.date.slice(0,7); monthly[m] = [...(monthly[m] ?? []), t]; });
+    const duplicate = Object.values(monthly).some(month => month.some((t,i) => month.slice(i+1).some(other => other.amount === t.amount && other.date !== t.date)));
+    return [{ merchant, name: last.description, category: last.category, amount: Math.abs(last.amount), increase: Math.max(0, Math.abs(last.amount) - Math.abs(first.amount)), duplicate, months: uniqueMonths.size }];
+  });
+}
+export function buildReport(transactions: Transaction[], goal: Goal) {
+  const active = transactions.filter(t => !t.excluded); const monthKeys = [...new Set(transactions.map(t => t.date.slice(0,7)))].sort();
+  const first = monthKeys[0] ?? '2026-07'; const last = monthKeys.at(-1) ?? first; const months = monthsBetween(first, last);
+  const incomeTotal = active.filter(t => t.amount > 0).reduce((s,t) => s+t.amount,0);
+  const spendTotal = active.filter(t => t.amount < 0).reduce((s,t) => s-t.amount,0);
+  const income = goal.income ?? Math.round(incomeTotal/months); const spending = Math.round(spendTotal/months); const leftover = income-spending;
+  const byCategory = categories.filter(c => c !== 'income').map(category => { const rows = active.filter(t => t.category === category && t.amount < 0); return { category, name: categoryLabels[category], total: rows.reduce((s,t) => s-t.amount,0), monthly: Math.round(rows.reduce((s,t) => s-t.amount,0)/months), count: rows.length, monthlyCount: Math.round(rows.length/months), fixed: fixedCategories.includes(category) }; }).sort((a,b) => b.total-a.total);
+  const monthly = Array.from({ length: months }, (_,i) => { const month = addMonths(first,i).slice(0,7); const rows = active.filter(t => t.date.startsWith(month)); const earned = goal.income ?? rows.filter(t => t.amount>0).reduce((s,t) => s+t.amount,0); const spent = rows.filter(t => t.amount<0).reduce((s,t) => s-t.amount,0); return { month, name: new Date(month+'-02').toLocaleDateString('en-US',{ month: 'short', timeZone: 'UTC' }), income: earned, spending: spent, saved: earned-spent }; });
+  const monthsRemaining = Math.max(1, monthsBetween(last,goal.date)-1); const required = Math.ceil(Math.max(0,goal.amount-goal.startingSavings)/monthsRemaining); const gap = Math.max(0,required-leftover);
+  const recurring = recurringCharges(active);
+  const changes: Change[] = [];
+  for (const category of ['dining','shopping','transport','entertainment'] as Category[]) { const stat = byCategory.find(s => s.category===category); if (!stat || stat.monthlyCount<2) continue; const ratio = category==='dining' ? .5 : .7; const target = Math.max(1,Math.floor(stat.monthlyCount*ratio)); const savings = Math.round(stat.monthly*(1-target/stat.monthlyCount)); changes.push({ id: category, category, title: category==='dining' ? 'Make room for home-cooked nights' : category==='shopping' ? 'Give impulse buys a little space' : category==='transport' ? 'Swap a few rides for transit' : 'Choose your favorite outings', description: `Go from ${stat.monthlyCount} to ${target} ${categoryLabels[category].toLowerCase()} purchases a month.`, baseline: stat.monthlyCount, target, savings, difficulty: category==='transport' ? 'Moderate' : 'Easy', metric: 'count' }); }
+  const subscription = byCategory.find(s=>s.category==='subscriptions'); if(subscription && subscription.monthly>0) { const target=Math.round(subscription.monthly*.75); changes.push({ id:'subscriptions', category:'subscriptions', title:'Keep the subscriptions you love', description:`Set a monthly subscription budget of ${money(target)}, down from ${money(subscription.monthly)}.`, baseline:subscription.monthly,target,savings:subscription.monthly-target,difficulty:'Easy',metric:'spend' }); }
+  const fees = byCategory.find(s=>s.category==='fees'); if(fees && fees.monthly>0) changes.push({ id:'fees',category:'fees',title:'Make bank fees a thing of the past',description:`Review payment dates to bring fees from ${money(fees.monthly)} to $0 a month.`,baseline:fees.monthly,target:0,savings:fees.monthly,difficulty:'Easy',metric:'spend' });
+  changes.sort((a,b)=> (b.savings/(b.difficulty==='Easy'?1:1.5))-(a.savings/(a.difficulty==='Easy'?1:1.5)));
+  const plan = changes.slice(0,5); const planSavings = plan.reduce((s,c)=>s+c.savings,0); const projected = leftover+planSavings>0 ? addMonths(last, Math.ceil(Math.max(0,goal.amount-goal.startingSavings)/(leftover+planSavings))) : null;
+  const small = active.filter(t=>t.amount<0 && t.amount>-1500); const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((name,i)=>({name,total:Math.round(active.filter(t=>t.amount<0 && new Date(t.date+'T00:00:00Z').getUTCDay()===i).reduce((s,t)=>s-t.amount,0)/months)}));
+  const merchantMap = new Map<string, {name:string;total:number;count:number}>(); active.filter(t=>t.amount<0).forEach(t=>{ const prev=merchantMap.get(t.merchant); merchantMap.set(t.merchant,{name:t.description,total:(prev?.total??0)-t.amount,count:(prev?.count??0)+1}); });
+  const paydayDates = active.filter(t=>t.amount>0).map(t=>Date.parse(t.date)); const afterPayday = active.filter(t=>t.amount<0 && paydayDates.some(d=>Date.parse(t.date)>=d && Date.parse(t.date)-d<5*86400000)).reduce((s,t)=>s-t.amount,0);
+  const categoryChanges = byCategory.map(c => { const prevMonth=monthly.at(-2)?.month; const recent=active.filter(t=>t.category===c.category && t.amount<0 && t.date.startsWith(last)).reduce((s,t)=>s-t.amount,0); const previous=prevMonth?active.filter(t=>t.category===c.category && t.amount<0 && t.date.startsWith(prevMonth)).reduce((s,t)=>s-t.amount,0):0; return {...c,recent,previous,change:recent-previous}; });
+  return { months, first,last,income,spending,leftover,byCategory,monthly,required,gap,recurring,plan,planSavings,projected,fixed:byCategory.filter(c=>c.fixed).reduce((s,c)=>s+c.monthly,0), flexible:byCategory.filter(c=>!c.fixed).reduce((s,c)=>s+c.monthly,0),smallMonthly:Math.round(small.reduce((s,t)=>s-t.amount,0)/months),smallCount:Math.round(small.length/months),weekday,topMerchants:[...merchantMap.values()].sort((a,b)=>b.total-a.total).slice(0,5),frequentMerchants:[...merchantMap.values()].sort((a,b)=>b.count-a.count).slice(0,5),afterPayday:Math.round(afterPayday/months),categoryChanges,fees:fees?.monthly??0 };
+}
+export function scoreCommitments(transactions: Transaction[], commitments: Commitment[], goal: Goal, month: string) {
+  const rows=transactions.filter(t=>!t.excluded&&t.date.startsWith(month));
+  const results=commitments.map(c=>{const matching=rows.filter(t=>t.category===c.category&&t.amount<0); const actual=c.metric==='count'?matching.length:matching.reduce((s,t)=>s-t.amount,0); return {...c,actual,status:actual<=c.target?'met':actual<c.baseline?'partly met':'missed'};});
+  const income=goal.income??rows.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0); const spending=rows.filter(t=>t.amount<0).reduce((s,t)=>s-t.amount,0); const saved=income-spending;
+  const start=commitments.map(c=>c.startedMonth).sort()[0]??month; const applicable=transactions.filter(t=>t.date.slice(0,7)>=start&&t.date.slice(0,7)<=month); const report=buildReport(applicable,goal); const cumulative=goal.startingSavings+report.monthly.reduce((s,m)=>s+m.saved,0);
+  const projected=saved>0?addMonths(month,Math.ceil(Math.max(0,goal.amount-cumulative)/saved)):null;
+  return {results,saved,cumulative,projected,adjustment:results.some(c=>c.status==='missed')?'Pick one missed commitment and lower the target by one purchase next month. A smaller, repeatable change still counts.':'Keep the same targets next month and check whether your savings stay consistent.'};
+}

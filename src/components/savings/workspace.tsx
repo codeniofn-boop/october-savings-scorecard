@@ -1,0 +1,18 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category } from '@/domain/engine';
+
+interface Workspace { transactions: Transaction[]; goal: Goal; commitments: Commitment[]; ready: boolean; hasFourth: boolean; updateGoal: (g:Goal)=>void; loadSamples: (fourth?:boolean)=>Promise<void>; clearSamples: ()=>void; addTransactions:(t:Transaction[])=>number; correctCategory:(merchant:string,category:Category)=>void; toggleCommitment:(c:Commitment)=>void; clearAll:()=>void; }
+const Context=createContext<Workspace|null>(null);
+export const defaultGoal:Goal={name:'A little more breathing room',amount:800000,date:'2027-04-01',income:null,startingSavings:120000};
+export function WorkspaceProvider({children}:{children:ReactNode}) {
+ const [transactions,setTransactions]=useState<Transaction[]>([]);const [goal,setGoal]=useState(defaultGoal);const [commitments,setCommitments]=useState<Commitment[]>([]);const [ready,setReady]=useState(false);const [rules,setRules]=useState<Record<string,Category>>({});
+ async function readSamples(fourth=false) { const months=fourth?[10]:[7,8,9];const all:Transaction[]=[];for(const month of months){const response=await fetch(`/samples/2026-${month}-signed.csv`);if(!response.ok)throw new Error('Sample statements could not be loaded.');const parsed=parseCSV(await response.text(),undefined,true);if(parsed.needsMapping)throw new Error('The sample statement needs review.');all.push(...parsed.transactions);}return all; }
+ useEffect(()=>{let live=true;readSamples().then(rows=>{if(live){setTransactions(rows);setReady(true);}}).catch(()=>{if(live){setReady(true);toast.error('Could not load the sample workspace.');}});return()=>{live=false;};},[]);
+ async function loadSamples(fourth=false){try{const rows=await readSamples(fourth);setTransactions(prev=>deduplicate(prev,rows.map(t=>({...t,category:rules[t.merchant]??t.category}))));toast.success(fourth?'October is ready. Your scorecard is updated.':'Three sample months are ready.');}catch(e){toast.error(e instanceof Error?e.message:'Unable to load samples.');}}
+ function addTransactions(incoming:Transaction[]){const rows=incoming.map(t=>({...t,category:rules[t.merchant]??t.category}));const merged=deduplicate(transactions,rows);setTransactions(merged);return merged.length-transactions.length;}
+ function toggleCommitment(c:Commitment){setCommitments(prev=>{if(prev.some(item=>item.id===c.id))return prev.filter(item=>item.id!==c.id);if(prev.length>=3){toast.error('Choose up to 3 commitments so your plan stays manageable.');return prev;}return [...prev,c];});}
+ return <Context.Provider value={{transactions,goal,commitments,ready,hasFourth:transactions.some(t=>t.sample&&t.date.startsWith('2026-10')),updateGoal:setGoal,loadSamples,clearSamples:()=>{setTransactions(prev=>prev.filter(t=>!t.sample));setCommitments([]);toast.success('Sample records cleared. Your uploaded transactions are unchanged.');},addTransactions,correctCategory:(merchant,category)=>{setRules(prev=>({...prev,[merchant]:category}));setTransactions(prev=>prev.map(t=>t.merchant===merchant?{...t,category}:t));},toggleCommitment,clearAll:()=>{setTransactions([]);setCommitments([]);setRules({});setGoal(defaultGoal);toast.success('This preview session is cleared.');}}}>{children}</Context.Provider>;
+}
+export function useWorkspace(){const context=useContext(Context);if(!context)throw new Error('Workspace provider is missing.');return context;}
+export function useReport(){const {transactions,goal}=useWorkspace();return buildReport(transactions,goal);}
