@@ -100,7 +100,7 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       merchant: row.merchant,
       description: row.description,
       amount: Number(row.amount_cents),
-      category: row.category,
+      category: row.category as Category,
       excluded: row.excluded,
       sample: row.is_sample,
     })),
@@ -113,17 +113,17 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
     } : null,
     commitments: (commitmentsResult.data ?? []).map(row => ({
       id: row.commitment_key,
-      category: row.category,
+      category: row.category as Category,
       title: row.title,
       description: row.description,
       baseline: Number(row.baseline_value),
       target: Number(row.target_value),
       savings: Number(row.estimated_savings_cents),
-      difficulty: row.difficulty,
-      metric: row.metric,
+      difficulty: row.difficulty as Commitment['difficulty'],
+      metric: row.metric as Commitment['metric'],
       startedMonth: row.started_month.slice(0, 7),
     })),
-    rules: Object.fromEntries((rulesResult.data ?? []).map(row => [row.normalized_merchant, row.category])),
+    rules: Object.fromEntries((rulesResult.data ?? []).map(row => [row.normalized_merchant, row.category as Category])),
     scorecards: (scorecardsResult.data ?? []).map(row => ({
       month: row.month.slice(0, 7),
       saved: Number(row.saved_cents),
@@ -146,8 +146,8 @@ export const saveTransactionsFn = createServerFn({ method: 'POST' })
     const dates = data.transactions.map(t => t.date).sort();
     const { error: importError } = await context.supabase.from('imports').insert({
       user_id: context.userId,
-      start_date: dates[0],
-      end_date: dates.at(-1),
+      start_date: dates[0]!,
+      end_date: dates.at(-1)!,
       source_format: data.sourceFormat,
       is_sample: data.sourceFormat === 'sample',
     });

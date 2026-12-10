@@ -91,7 +91,7 @@ export function buildReport(transactions: Transaction[], goal: Goal) {
 }
 export function scoreCommitments(transactions: Transaction[], commitments: Commitment[], goal: Goal, month: string) {
   const rows=transactions.filter(t=>!t.excluded&&t.date.startsWith(month));
-  const results=commitments.map(c=>{const matching=rows.filter(t=>t.category===c.category&&t.amount<0); const actual=c.metric==='count'?matching.length:matching.reduce((s,t)=>s-t.amount,0); return {...c,actual,status:actual<=c.target?'met':actual<c.baseline?'partly met':'missed'};});
+  const results=commitments.map(c=>{const matching=rows.filter(t=>t.category===c.category&&t.amount<0); const actual=c.metric==='count'?matching.length:matching.reduce((s,t)=>s-t.amount,0); return {...c,actual,status:(actual<=c.target?'met':actual<c.baseline?'partly met':'missed') as 'met'|'partly met'|'missed'};});
   const income=goal.income??rows.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0); const spending=rows.filter(t=>t.amount<0).reduce((s,t)=>s-t.amount,0); const saved=income-spending;
   const start=commitments.map(c=>c.startedMonth).sort()[0]??month; const applicable=transactions.filter(t=>t.date.slice(0,7)>=start&&t.date.slice(0,7)<=month); const report=buildReport(applicable,goal); const cumulative=goal.startingSavings+report.monthly.reduce((s,m)=>s+m.saved,0);
   const projected=saved>0?addMonths(month,Math.ceil(Math.max(0,goal.amount-cumulative)/saved)):null;
