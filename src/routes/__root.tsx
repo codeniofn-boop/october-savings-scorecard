@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { WorkspaceProvider } from "@/components/savings/workspace";
+import { AuthProvider } from "@/components/savings/auth";
 import { SavingsShell } from "@/components/savings/shell";
 
 function NotFoundComponent() {
@@ -126,10 +127,12 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <WorkspaceProvider>
-        <SavingsShell />
-        <Toaster />
-      </WorkspaceProvider>
+      <AuthProvider>
+        <WorkspaceProvider>
+          <SavingsShell />
+          <Toaster />
+        </WorkspaceProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
