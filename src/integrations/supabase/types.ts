@@ -14,7 +14,274 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      commitments: {
+        Row: {
+          active: boolean
+          baseline_value: number
+          category: string
+          commitment_key: string
+          created_at: string
+          description: string
+          difficulty: string
+          estimated_savings_cents: number
+          goal_id: string
+          id: string
+          metric: string
+          started_month: string
+          target_value: number
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          baseline_value: number
+          category: string
+          commitment_key: string
+          created_at?: string
+          description: string
+          difficulty: string
+          estimated_savings_cents: number
+          goal_id: string
+          id?: string
+          metric: string
+          started_month: string
+          target_value: number
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          baseline_value?: number
+          category?: string
+          commitment_key?: string
+          created_at?: string
+          description?: string
+          difficulty?: string
+          estimated_savings_cents?: number
+          goal_id?: string
+          id?: string
+          metric?: string
+          started_month?: string
+          target_value?: number
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commitments_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goals: {
+        Row: {
+          created_at: string
+          currency: string
+          id: string
+          income_override_cents: number | null
+          name: string
+          starting_savings_cents: number
+          target_amount_cents: number
+          target_date: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          currency?: string
+          id?: string
+          income_override_cents?: number | null
+          name: string
+          starting_savings_cents?: number
+          target_amount_cents: number
+          target_date: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          id?: string
+          income_override_cents?: number | null
+          name?: string
+          starting_savings_cents?: number
+          target_amount_cents?: number
+          target_date?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      imports: {
+        Row: {
+          created_at: string
+          end_date: string
+          id: string
+          is_sample: boolean
+          source_format: string
+          start_date: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          end_date: string
+          id?: string
+          is_sample?: boolean
+          source_format: string
+          start_date: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          end_date?: string
+          id?: string
+          is_sample?: boolean
+          source_format?: string
+          start_date?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      merchant_rules: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          normalized_merchant: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          id?: string
+          normalized_merchant: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          normalized_merchant?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      scorecards: {
+        Row: {
+          adjustment: string
+          commitment_results: NonNullable<Json>
+          created_at: string
+          cumulative_savings_cents: number
+          goal_id: string
+          id: string
+          month: string
+          projected_date: string | null
+          saved_cents: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment: string
+          commitment_results?: NonNullable<Json>
+          created_at?: string
+          cumulative_savings_cents: number
+          goal_id: string
+          id?: string
+          month: string
+          projected_date?: string | null
+          saved_cents: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          adjustment?: string
+          commitment_results?: NonNullable<Json>
+          created_at?: string
+          cumulative_savings_cents?: number
+          goal_id?: string
+          id?: string
+          month?: string
+          projected_date?: string | null
+          saved_cents?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scorecards_goal_id_fkey"
+            columns: ["goal_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transactions: {
+        Row: {
+          amount_cents: number
+          category: string
+          created_at: string
+          currency: string
+          description: string
+          excluded: boolean
+          fingerprint: string
+          id: string
+          is_sample: boolean
+          merchant: string
+          transaction_date: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          category: string
+          created_at?: string
+          currency?: string
+          description: string
+          excluded?: boolean
+          fingerprint: string
+          id?: string
+          is_sample?: boolean
+          merchant: string
+          transaction_date: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount_cents?: number
+          category?: string
+          created_at?: string
+          currency?: string
+          description?: string
+          excluded?: boolean
+          fingerprint?: string
+          id?: string
+          is_sample?: boolean
+          merchant?: string
+          transaction_date?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
