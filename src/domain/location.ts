@@ -101,3 +101,17 @@ export function alternativesFor(places: NearbyPlace[], category: string, merchan
   return places.filter(place => place.kind === kind && !current.includes(normalizeName(place.name)))
     .sort((a, b) => Number(b.usuallyCheaper) - Number(a.usuallyCheaper) || a.distanceKm - b.distanceKm || a.id.localeCompare(b.id)).slice(0, 5);
 }
+
+/** Nominatim reverse-lookup address → "Toronto, ON" / "Seattle, WA". Only a town and its province or state code; never a street or postal code. */
+export interface ReverseAddress { city?: string; town?: string; village?: string; municipality?: string; suburb?: string; county?: string; state?: string; country_code?: string; 'ISO3166-2-lvl4'?: string }
+export function areaFromAddress(address: ReverseAddress | null | undefined): string | null {
+  if (!address) return null;
+  const country = address.country_code?.toLowerCase();
+  if (country !== 'ca' && country !== 'us') return null;
+  const place = address.city ?? address.town ?? address.village ?? address.municipality ?? address.county ?? null;
+  const region = /^(?:CA|US)-([A-Z]{2})$/.exec(address['ISO3166-2-lvl4'] ?? '')?.[1] ?? null;
+  if (!place) return null;
+  const clean = place.replace(/^(?:City of|Town of|Municipality of|Ville de)\s+/i, '').trim();
+  if (!clean || /\d/.test(clean)) return null;
+  return (region ? `${clean}, ${region}` : clean).slice(0, 120);
+}

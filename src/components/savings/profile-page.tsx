@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
 import { Crosshair, MapPin, Pencil, Trash2, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { money } from '@/domain/engine';
 import { detectAreas, detectHabits, emptyProfile, habitSummary, postalPrefix, roundCoordinates, transportOptions, type MoneyProfile, type ProfileAnswers } from '@/domain/profile';
+import { areaFromCoordinatesFn } from '@/lib/location.functions';
 import { PageHeader, EmptyState } from './shell';
 import { useWorkspace } from './workspace';
 
@@ -25,25 +27,51 @@ export function ProfilePage() {
   const [device, setDevice] = useState<{ lat: number; lon: number } | null>(w.profile?.roundedLocation ?? null);
   const [saveDevice, setSaveDevice] = useState(Boolean(w.profile?.roundedLocation));
   const [geoStatus, setGeoStatus] = useState('');
-  useEffect(() => { setEditing(!w.profile); }, [w.profile]);
+  const [deviceArea, setDeviceArea] = useState<string | null>(null);
+  const nameArea = useServerFn(areaFromCoordinatesFn);
+  const stayInForm = useRef(false);
+  // The saved profile can arrive after this page opens: copy it into the form whenever it changes, so Edit never starts from blanks.
+  useEffect(() => {
+    const p = w.profile;
+    if (stayInForm.current) stayInForm.current = false; else setEditing(!p);
+    setHomeArea(p?.homeArea ?? null);
+    setAnswers(p?.answers ?? {});
+    setPostal(p?.answers.postalPrefix ?? '');
+    setStores((p?.answers.reachableStores ?? []).join(', '));
+    setKeep((p?.answers.wontGiveUp ?? []).join(', '));
+    setDevice(p?.roundedLocation ?? null);
+    setSaveDevice(Boolean(p?.roundedLocation));
+  }, [w.profile]);
 
   if (!rows.length) return <><PageHeader eyebrow="MADE FOR YOU, ON YOUR DEVICE" title="Your money profile" description="Upload statements or load samples to build your profile." /><EmptyState /></>;
 
   function useDeviceLocation() {
     if (!('geolocation' in navigator)) { setGeoStatus('Your browser does not offer location.'); return; }
     setGeoStatus('Asking your browser for permission…');
-    navigator.geolocation.getCurrentPosition(position => { setDevice(roundCoordinates(position.coords.latitude, position.coords.longitude)); setGeoStatus('Rounded to about 1 km. Not saved unless you tick the box below.'); },
+    navigator.geolocation.getCurrentPosition(position => {
+      const rounded = roundCoordinates(position.coords.latitude, position.coords.longitude);
+      setDevice(rounded); setDeviceArea(null);
+      setGeoStatus('Rounded to about 1 km. Looking up the town name on OpenStreetMap…');
+      void nameArea({ data: rounded }).then(result => {
+        setDeviceArea(result.area);
+        setGeoStatus(result.area ? 'Rounded to about 1 km. The point itself is not saved unless you tick the box below.' : result.error ?? 'Type your area instead.');
+      }).catch(() => setGeoStatus('OpenStreetMap could not name this location. Type your area instead.'));
+    },
       () => setGeoStatus('Location permission was not given. Nothing was shared.'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
   }
-  async function save() {
+  async function save(area: string | null = homeArea, stayEditing = false) {
     const prefix = postal.trim() ? postalPrefix(postal) : null;
-    const next: MoneyProfile = { ...emptyProfile, homeArea, secondArea: areas.second?.area ?? null,
+    const next: MoneyProfile = { ...emptyProfile, homeArea: area, secondArea: areas.second?.area ?? null,
       trips: areas.trips.map(({ area, start, end, purchases }) => ({ area, start, end, purchases })), habits: habitSummary(habits),
       answers: { ...(answers.householdSize ? { householdSize: answers.householdSize } : {}), ...(answers.transport ? { transport: answers.transport } : {}), ...(prefix ? { postalPrefix: prefix } : {}),
         ...(list(stores).length ? { reachableStores: list(stores) } : {}), ...(list(keep).length ? { wontGiveUp: list(keep) } : {}) },
       roundedLocation: saveDevice && device ? device : null };
-    if (await w.saveProfile(next)) setEditing(false);
+    const ok = await w.saveProfile(next);
+    if (!ok) stayInForm.current = false;
+    else if (!stayEditing) setEditing(false);
   }
+  // Choosing an area saves it straight away; the rest of the form still waits for "Save profile summary".
+  function chooseArea(area: string | null) { setHomeArea(area); setChanging(false); stayInForm.current = true; void save(area, true); }
   const saved = w.profile;
   return <>
     <PageHeader eyebrow="MADE FOR YOU, ON YOUR DEVICE" title="Your money profile" description="Worked out from your statements in this browser. Only the summary you save below is kept — never your statements." />
@@ -53,14 +81,15 @@ export function ProfilePage() {
         <li>Approximate postal code: {saved.answers.postalPrefix ?? 'Skipped'}</li><li>Stores you can reach: {saved.answers.reachableStores?.join(', ') ?? 'Skipped'}</li><li>Won’t give up: {saved.answers.wontGiveUp?.join(', ') ?? 'Skipped'}</li><li>Rounded device location: {saved.roundedLocation ? `${saved.roundedLocation.lat}, ${saved.roundedLocation.lon}` : 'Not saved'}</li></ul></section>}
     {editing && <>
       <section className="settings-section" aria-label="Where you shop"><h2 className="flex items-center gap-2"><MapPin size={19} />Where you shop</h2>
-        {areas.home && !homeArea && !changing && <div className="city-hint"><span>Looks like you mostly shop around <strong>{areas.home.area}</strong> ({areas.home.purchases} purchases · {areas.home.confidence} confidence)</span><div className="flex gap-2"><Button size="sm" onClick={() => setHomeArea(areas.home?.area ?? null)}>Use this</Button><Button size="sm" variant="outline" onClick={() => { setChanging(true); setAreaText(areas.home?.area ?? ''); }}>Change</Button></div></div>}
+        {areas.home && !homeArea && !changing && <div className="city-hint"><span>Looks like you mostly shop around <strong>{areas.home.area}</strong> ({areas.home.purchases} purchases · {areas.home.confidence} confidence)</span><div className="flex gap-2"><Button size="sm" onClick={() => chooseArea(areas.home?.area ?? null)}>Use this</Button><Button size="sm" variant="outline" onClick={() => { setChanging(true); setAreaText(areas.home?.area ?? ''); }}>Change</Button></div></div>}
         {!areas.home && !homeArea && !changing && <p className="text-sm">We couldn’t tell a usual area from your statements. <Button variant="link" className="px-1" onClick={() => setChanging(true)}>Enter one</Button></p>}
-        {homeArea && !changing && <p className="text-sm">Home area: <strong>{homeArea}</strong> <Button variant="link" className="px-1" onClick={() => { setChanging(true); setAreaText(homeArea); }}>Change</Button><Button variant="link" className="px-1" onClick={() => setHomeArea(null)}>Remove</Button></p>}
-        {changing && <form className="location-form" onSubmit={e => { e.preventDefault(); const v = areaText.trim(); setHomeArea(v.length >= 2 ? v.slice(0, 120) : null); setChanging(false); }}><label>Your area<input aria-label="Your area" value={areaText} onChange={e => setAreaText(e.target.value)} maxLength={120} placeholder="e.g. Etobicoke, ON" /></label><Button type="submit">Confirm area</Button></form>}
+        {homeArea && !changing && <p className="text-sm">Home area: <strong>{homeArea}</strong>{w.saving ? ' · saving…' : saved?.homeArea === homeArea ? ' · saved' : ''} <Button variant="link" className="px-1" onClick={() => { setChanging(true); setAreaText(homeArea); }}>Change</Button><Button variant="link" className="px-1" onClick={() => chooseArea(null)}>Remove</Button></p>}
+        {changing && <form className="location-form" onSubmit={e => { e.preventDefault(); const v = areaText.trim(); chooseArea(v.length >= 2 ? v.slice(0, 120) : null); }}><label>Your area<input aria-label="Your area" value={areaText} onChange={e => setAreaText(e.target.value)} maxLength={120} placeholder="e.g. Etobicoke, ON" /></label><Button type="submit">Confirm area</Button></form>}
         {areas.second && <p className="text-sm mt-3">Possible second area (work or commute): <strong>{areas.second.area}</strong> · {areas.second.purchases} purchases · {areas.second.confidence} confidence</p>}
         {areas.trips.length > 0 && <div className="text-sm mt-3"><strong>Trips</strong><ul className="list-disc pl-5">{areas.trips.map(t => <li key={t.area}>{t.area}: {t.start} to {t.end} · {t.purchases} purchases · {t.confidence} confidence</li>)}</ul></div>}
         <p className="text-xs text-muted-foreground mt-3">These are guesses from store descriptions, not facts. Online, travel and one-off purchases count less than everyday groceries, gas, coffee and pharmacy stops.</p>
         <div className="mt-4"><Button variant="outline" onClick={useDeviceLocation}><Crosshair />Use my current location</Button>{geoStatus && <p role="status" className="text-xs text-muted-foreground mt-2">{geoStatus}</p>}
+          {deviceArea && deviceArea !== homeArea && <div className="city-hint mt-2"><span>Looks like you’re in <strong>{deviceArea}</strong></span><Button size="sm" onClick={() => chooseArea(deviceArea)}>Use this as my home area</Button></div>}
           {device && <label className="flex items-center gap-2 text-sm mt-2"><input type="checkbox" checked={saveDevice} onChange={e => setSaveDevice(e.target.checked)} />Save this rounded location ({device.lat}, {device.lon}) to my profile</label>}</div>
       </section>
       <section className="settings-section" aria-label="Quick questions"><h2>Quick questions</h2><p className="text-xs text-muted-foreground mb-3">All optional — skip any of them. Answers only remove swaps that don’t fit you.</p>

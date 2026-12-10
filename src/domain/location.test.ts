@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternativesFor, defaultLocationCountry, detectUsualCity, distanceKm, gasSavings, isUsuallyCheaper, overpassQuery, placesFromMap, type MapElement } from './location';
+import { alternativesFor, areaFromAddress, defaultLocationCountry, detectUsualCity, distanceKm, gasSavings, isUsuallyCheaper, overpassQuery, placesFromMap, type MapElement } from './location';
 
 describe('Optional location', () => {
   it('defaults to Canada independently of the report currency', () => {
@@ -103,5 +103,20 @@ describe('Optional location', () => {
     ], { lat: 43, lon: -79 });
     expect(alternativesFor(places, 'groceries', 'loblaws toronto', 'LOBLAWS').map(p => p.name)).toEqual(['No Frills']);
     expect(alternativesFor(places, 'utilities', 'rogers', 'Rogers')).toEqual([]);
+  });
+});
+
+describe('Naming the rounded device location',()=>{
+  it('gives a town and province or state code',()=>{
+    expect(areaFromAddress({ city:'Toronto', state:'Ontario', 'ISO3166-2-lvl4':'CA-ON', country_code:'ca' })).toBe('Toronto, ON');
+    expect(areaFromAddress({ town:'Oakville', 'ISO3166-2-lvl4':'CA-ON', country_code:'ca' })).toBe('Oakville, ON');
+    expect(areaFromAddress({ city:'Seattle', 'ISO3166-2-lvl4':'US-WA', country_code:'us' })).toBe('Seattle, WA');
+    expect(areaFromAddress({ municipality:'City of Mississauga', 'ISO3166-2-lvl4':'CA-ON', country_code:'ca' })).toBe('Mississauga, ON');
+  });
+  it('never returns streets, postal codes or places outside Canada and the US',()=>{
+    expect(areaFromAddress({ city:'London', country_code:'gb' })).toBeNull();
+    expect(areaFromAddress({ state:'Ontario', 'ISO3166-2-lvl4':'CA-ON', country_code:'ca' })).toBeNull();
+    expect(areaFromAddress({ city:'M4L 3H1', country_code:'ca' })).toBeNull();
+    expect(areaFromAddress(null)).toBeNull();
   });
 });
