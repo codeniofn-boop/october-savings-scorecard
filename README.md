@@ -7,7 +7,10 @@ A private personal savings workspace built with React, TypeScript, TanStack Star
 ## Privacy model
 
 - Statements are parsed in the browser. Raw CSV/PDF files and filenames are never uploaded.
-- Only sanitized transactions, statement date ranges, merchant corrections, goals, commitments, and scorecards are stored.
+- Only sanitized transactions, statement date ranges, merchant corrections, per-currency goals, suggestion reviews, commitments, and scorecards are stored.
+- CAD and USD records stay separate with no exchange-rate conversion. Quarterly reports use the latest three calendar months and compare the preceding three.
+- Exact suggestion amounts use only the user's transactions. Canadian switch/loyalty alternatives use labelled estimate ranges; a user-entered price is labelled separately and never treated as exact.
+- Quarterly calculations and report generation run locally without sending transaction or report data to an AI service.
 - Account/card number sequences are masked before saving.
 - Every savings table has owner-only row-level security. Anonymous visitors can use sample mode but cannot access account records.
 - No analytics, trackers, investment recommendations, or required AI service.
@@ -38,7 +41,7 @@ npm test
 npx tsc -b --noEmit
 ```
 
-The automated suite covers parsing, masking, de-duplication, categorization, report math, commitments, scorecards, and routing. Browser verification additionally covers real CSV persistence, refresh restoration, two-account isolation, and relationship-injection rejection.
+The automated suite covers parsing, masking, de-duplication, CAD/USD separation, rolling quarters, merchant/category totals, all eight strategies, Canadian estimate ranges, spending flags, exact edits and real-price replacements, ranking, 100% coverage, previous-quarter comparisons, commitments, scorecards, and routing. Browser verification additionally covers real CAD CSV persistence, refresh restoration, monthly scoring, two-account isolation, and relationship-injection rejection.
 
 ## Project structure
 

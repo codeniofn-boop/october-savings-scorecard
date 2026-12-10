@@ -20,14 +20,18 @@ export type Database = {
           baseline_value: number
           category: string
           commitment_key: string
+          confidence: string | null
           created_at: string
+          currency: string
           description: string
           difficulty: string
           estimated_savings_cents: number
           goal_id: string
           id: string
+          merchant: string | null
           metric: string
           started_month: string
+          strategy: string | null
           target_value: number
           title: string
           updated_at: string
@@ -39,14 +43,18 @@ export type Database = {
           baseline_value: number
           category: string
           commitment_key: string
+          confidence?: string | null
           created_at?: string
+          currency?: string
           description: string
           difficulty: string
           estimated_savings_cents: number
           goal_id: string
           id?: string
+          merchant?: string | null
           metric: string
           started_month: string
+          strategy?: string | null
           target_value: number
           title: string
           updated_at?: string
@@ -57,14 +65,18 @@ export type Database = {
           baseline_value?: number
           category?: string
           commitment_key?: string
+          confidence?: string | null
           created_at?: string
+          currency?: string
           description?: string
           difficulty?: string
           estimated_savings_cents?: number
           goal_id?: string
           id?: string
+          merchant?: string | null
           metric?: string
           started_month?: string
+          strategy?: string | null
           target_value?: number
           title?: string
           updated_at?: string
@@ -232,6 +244,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      suggestion_reviews: {
+        Row: {
+          actual_price_cents: number | null
+          created_at: string
+          currency: string
+          dismissed: boolean
+          id: string
+          quarter_start: string
+          suggestion_key: string
+          target_value: number | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actual_price_cents?: number | null
+          created_at?: string
+          currency: string
+          dismissed?: boolean
+          id?: string
+          quarter_start: string
+          suggestion_key: string
+          target_value?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          actual_price_cents?: number | null
+          created_at?: string
+          currency?: string
+          dismissed?: boolean
+          id?: string
+          quarter_start?: string
+          suggestion_key?: string
+          target_value?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       transactions: {
         Row: {

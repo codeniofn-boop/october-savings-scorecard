@@ -35,4 +35,5 @@ use the editor.
 - Keep the disconnected preview in React memory with explicitly labeled sample data; never pretend it is authenticated or persist financial records in browser storage.
 - Keep sample statements deterministic and generated from one script; fixture outputs and exact calculation tests must stay in sync.
 - Use integer minor currency units and calendar-month averages for calculation, with display formatting only at the UI boundary; this avoids floating point report drift.
+- Keep quarterly strategies and merchant estimates pure in `src/domain/quarterly.ts`, with no AI or live-price calls; this keeps every financial result deterministic and testable.
 - Keep distinct workspace screens in TanStack file routes and use shared page metadata and shell components; this preserves navigation and leaf-specific metadata.

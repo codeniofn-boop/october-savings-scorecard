@@ -3,6 +3,7 @@ import { ArrowUpRight, BarChart3, ChartNoAxesCombined, ChevronRight, CircleHelp,
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from './workspace';
+import { currencies, type Currency } from '@/domain/engine';
 import { useAuth } from './auth';
 
 const navigation = [
@@ -17,7 +18,7 @@ const navigation = [
 export function SavingsShell() {
   const location = useLocation();
   const [open, setOpen] = useState(false);
-  const { transactions, saving } = useWorkspace();
+  const { transactions, saving, currency, setCurrency } = useWorkspace();
   const { user, signOut } = useAuth();
   const current = navigation.find(n => n.to === location.pathname)?.label ?? (location.pathname === '/upload' ? 'Upload statements' : 'Settings');
   const email = user?.email ?? '';
@@ -35,7 +36,7 @@ export function SavingsShell() {
     </aside>
     {open && <div className="mobile-scrim" onClick={() => setOpen(false)} />}
     <div className="main-column">
-      <header className="topbar"><div className="topbar-left"><Button size="icon" variant="ghost" className="mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</Button><span className="breadcrumb">My workspace <ChevronRight size={13} /><strong>{current}</strong></span></div><div className="topbar-actions"><span className="sample-badge"><span />{saving ? 'Saving…' : user ? 'Saved privately' : 'Sample data'}</span>{user ? <Button variant="ghost" size="sm" onClick={() => void signOut()}><LogOut size={15} />Sign out</Button> : <Button variant="outline" asChild><Link to="/auth">Sign in <ArrowUpRight /></Link></Button>}</div></header>
+      <header className="topbar"><div className="topbar-left"><Button size="icon" variant="ghost" className="mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</Button><span className="breadcrumb">My workspace <ChevronRight size={13} /><strong>{current}</strong></span></div><div className="topbar-actions"><select className="currency-switcher" aria-label="Report currency" value={currency} onChange={event => setCurrency(event.target.value as Currency)}>{currencies.map(item => <option key={item} value={item}>{item}</option>)}</select><span className="sample-badge"><span />{saving ? 'Saving…' : user ? 'Saved privately' : 'Sample data'}</span>{user ? <Button variant="ghost" size="sm" onClick={() => void signOut()}><LogOut size={15} />Sign out</Button> : <Button variant="outline" asChild><Link to="/auth">Sign in <ArrowUpRight /></Link></Button>}</div></header>
       <main className="main-content"><Outlet /></main>
       <footer className="app-footer"><span><LockKeyhole size={12} /> {user ? 'Only sanitized records are saved to your private account.' : transactions.some(t => !t.sample) ? 'Sample-mode uploads are held only until you refresh.' : 'Your raw statements never leave your device.'}</span><span>Informational only. Not financial advice.</span></footer>
     </div>

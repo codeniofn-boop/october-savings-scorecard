@@ -8,4 +8,7 @@
 - [ ] Verify public sign-up, email confirmation, and password-recovery delivery with a real inbox — blocked by the provider's email rate limit during testing.
 - [ ] Implement verified account deletion and optional narrative server functions.
 - [ ] Verify public free-tier deployment.
+- [x] Build rolling three-month CAD/USD reports with eight strategies, Canadian estimates, spending flags, and previous-quarter comparisons.
+- [x] Add editable/dismissable suggestions, real-price replacements, persistent reviews, and merchant-level monthly scoring.
+- [x] Add exact quarterly calculation tests and verify the end-to-end browser flow.
 - [x] Run browser flows, database security checks, and automated tests.

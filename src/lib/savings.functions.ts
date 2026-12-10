@@ -3,17 +3,21 @@ import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
-import { categories, maskSensitive, type Category, type Commitment, type Goal, type Transaction } from '@/domain/engine';
+import { categories, currencies, maskSensitive, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const moneySchema = z.number().int().safe();
 const categorySchema = z.enum(categories);
+const currencySchema = z.enum(currencies);
+const strategySchema = z.enum(['cancel', 'reduce', 'switch-store', 'switch-plan', 'negotiate', 'loyalty', 'avoid-fees', 'timing-bulk']);
+const confidenceSchema = z.enum(['exact', 'published price', 'estimate range']);
 const transactionSchema = z.object({
   id: z.string().min(1).max(500),
   date: dateSchema,
   merchant: z.string().min(1).max(250),
   description: z.string().min(1).max(400),
   amount: moneySchema,
+  currency: currencySchema,
   category: categorySchema,
   excluded: z.boolean(),
   sample: z.boolean(),
@@ -24,18 +28,23 @@ const goalSchema = z.object({
   date: dateSchema,
   income: moneySchema.positive().nullable(),
   startingSavings: moneySchema.nonnegative(),
+  currency: currencySchema,
 });
 const commitmentSchema = z.object({
-  id: z.string().min(1).max(100),
+  id: z.string().min(1).max(400),
   category: categorySchema,
   title: z.string().max(160),
-  description: z.string().max(500),
+  description: z.string().max(1000),
   baseline: moneySchema.nonnegative(),
   target: moneySchema.nonnegative(),
   savings: moneySchema.nonnegative(),
-  difficulty: z.enum(['Easy', 'Moderate']),
+  difficulty: z.enum(['Easy', 'Moderate', 'Hard']),
   metric: z.enum(['count', 'spend']),
   startedMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  currency: currencySchema.optional(),
+  merchant: z.string().max(250).optional(),
+  strategy: strategySchema.optional(),
+  confidence: confidenceSchema.optional(),
 });
 const scorecardSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -49,6 +58,12 @@ const scorecardSchema = z.object({
     status: z.enum(['met', 'partly met', 'missed']),
   })).max(3),
 });
+const reviewSchema = z.object({
+  suggestionId: z.string().min(1).max(400),
+  dismissed: z.boolean().optional(),
+  target: moneySchema.nonnegative().optional(),
+  actualPrice: moneySchema.nonnegative().optional(),
+});
 
 export type ScorecardResult = z.infer<typeof scorecardSchema>['results'][number];
 export interface SavedScorecard {
@@ -59,12 +74,21 @@ export interface SavedScorecard {
   adjustment: string;
   results: ScorecardResult[];
 }
+export interface SavedSuggestionReview {
+  suggestionId: string;
+  quarterStart: string;
+  currency: Currency;
+  dismissed: boolean;
+  target?: number;
+  actualPrice?: number;
+}
 export interface SavedWorkspace {
   transactions: Transaction[];
-  goal: Goal | null;
+  goals: Goal[];
   commitments: Commitment[];
   rules: Record<string, Category>;
   scorecards: SavedScorecard[];
+  reviews: SavedSuggestionReview[];
 }
 
 type Client = SupabaseClient<Database>;
@@ -77,21 +101,22 @@ async function ensureGoal(supabase: Client, userId: string, goal: Goal) {
     target_date: goal.date,
     income_override_cents: goal.income,
     starting_savings_cents: goal.startingSavings,
-    currency: 'USD',
-  }, { onConflict: 'user_id' }).select('id').single();
+    currency: goal.currency,
+  }, { onConflict: 'user_id,currency' }).select('id').single();
   if (error || !data) throw new Error('Your savings goal could not be saved.');
   return data.id;
 }
 
 async function readWorkspace(supabase: Client, userId: string): Promise<SavedWorkspace> {
-  const [transactionsResult, goalResult, commitmentsResult, rulesResult, scorecardsResult] = await Promise.all([
+  const [transactionsResult, goalsResult, commitmentsResult, rulesResult, scorecardsResult, reviewsResult] = await Promise.all([
     supabase.from('transactions').select('*').eq('user_id', userId).order('transaction_date').range(0, 9999),
-    supabase.from('goals').select('*').eq('user_id', userId).maybeSingle(),
-    supabase.from('commitments').select('*').eq('user_id', userId).eq('active', true).order('created_at').limit(3),
+    supabase.from('goals').select('*').eq('user_id', userId).limit(2),
+    supabase.from('commitments').select('*').eq('user_id', userId).eq('active', true).order('created_at').limit(6),
     supabase.from('merchant_rules').select('normalized_merchant, category').eq('user_id', userId).limit(1000),
     supabase.from('scorecards').select('*').eq('user_id', userId).order('month', { ascending: false }).limit(24),
+    supabase.from('suggestion_reviews').select('*').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1000),
   ]);
-  const failure = transactionsResult.error ?? goalResult.error ?? commitmentsResult.error ?? rulesResult.error ?? scorecardsResult.error;
+  const failure = transactionsResult.error ?? goalsResult.error ?? commitmentsResult.error ?? rulesResult.error ?? scorecardsResult.error ?? reviewsResult.error;
   if (failure) throw new Error('Your saved workspace could not be loaded.');
   return {
     transactions: (transactionsResult.data ?? []).map(row => ({
@@ -100,17 +125,19 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       merchant: row.merchant,
       description: row.description,
       amount: Number(row.amount_cents),
+      currency: row.currency as Currency,
       category: row.category as Category,
       excluded: row.excluded,
       sample: row.is_sample,
     })),
-    goal: goalResult.data ? {
-      name: goalResult.data.name,
-      amount: Number(goalResult.data.target_amount_cents),
-      date: goalResult.data.target_date,
-      income: goalResult.data.income_override_cents === null ? null : Number(goalResult.data.income_override_cents),
-      startingSavings: Number(goalResult.data.starting_savings_cents),
-    } : null,
+    goals: (goalsResult.data ?? []).map(row => ({
+      name: row.name,
+      amount: Number(row.target_amount_cents),
+      date: row.target_date,
+      income: row.income_override_cents === null ? null : Number(row.income_override_cents),
+      startingSavings: Number(row.starting_savings_cents),
+      currency: row.currency as Currency,
+    })),
     commitments: (commitmentsResult.data ?? []).map(row => ({
       id: row.commitment_key,
       category: row.category as Category,
@@ -122,6 +149,10 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       difficulty: row.difficulty as Commitment['difficulty'],
       metric: row.metric as Commitment['metric'],
       startedMonth: row.started_month.slice(0, 7),
+      currency: row.currency as Currency,
+      ...(row.merchant ? { merchant: row.merchant } : {}),
+      ...(row.strategy ? { strategy: row.strategy as NonNullable<Commitment['strategy']> } : {}),
+      ...(row.confidence ? { confidence: row.confidence as NonNullable<Commitment['confidence']> } : {}),
     })),
     rules: Object.fromEntries((rulesResult.data ?? []).map(row => [row.normalized_merchant, row.category as Category])),
     scorecards: (scorecardsResult.data ?? []).map(row => ({
@@ -131,6 +162,14 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       projected: row.projected_date,
       adjustment: row.adjustment,
       results: row.commitment_results as unknown as ScorecardResult[],
+    })),
+    reviews: (reviewsResult.data ?? []).map(row => ({
+      suggestionId: row.suggestion_key,
+      quarterStart: row.quarter_start,
+      currency: row.currency as Currency,
+      dismissed: row.dismissed,
+      ...(row.target_value === null ? {} : { target: Number(row.target_value) }),
+      ...(row.actual_price_cents === null ? {} : { actualPrice: Number(row.actual_price_cents) }),
     })),
   };
 }
@@ -159,7 +198,7 @@ export const saveTransactionsFn = createServerFn({ method: 'POST' })
       merchant: maskSensitive(t.merchant),
       description: maskSensitive(t.description),
       amount_cents: t.amount,
-      currency: 'USD',
+      currency: t.currency,
       category: t.category,
       excluded: t.excluded,
       is_sample: t.sample,
@@ -189,6 +228,23 @@ export const saveMerchantRuleFn = createServerFn({ method: 'POST' })
     return { ok: true };
   });
 
+export const saveSuggestionReviewFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ quarterStart: dateSchema, currency: currencySchema, review: reviewSchema }))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from('suggestion_reviews').upsert({
+      user_id: context.userId,
+      suggestion_key: data.review.suggestionId,
+      quarter_start: data.quarterStart,
+      currency: data.currency,
+      dismissed: data.review.dismissed ?? false,
+      target_value: data.review.target ?? null,
+      actual_price_cents: data.review.actualPrice ?? null,
+    }, { onConflict: 'user_id,suggestion_key,quarter_start,currency' });
+    if (error) throw new Error('Your suggestion changes could not be saved.');
+    return { ok: true };
+  });
+
 export const setCommitmentFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ commitment: commitmentSchema, selected: z.boolean(), goal: goalSchema }))
@@ -215,6 +271,10 @@ export const setCommitmentFn = createServerFn({ method: 'POST' })
       metric: c.metric,
       started_month: `${c.startedMonth}-01`,
       active: true,
+      merchant: c.merchant ?? null,
+      strategy: c.strategy ?? null,
+      currency: c.currency ?? data.goal.currency,
+      confidence: c.confidence ?? null,
     }, { onConflict: 'user_id,goal_id,commitment_key' });
     if (error) throw new Error('The commitment could not be saved.');
     return { ok: true };
@@ -255,12 +315,13 @@ export const clearSamplesFn = createServerFn({ method: 'POST' })
 export const clearWorkspaceFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [transactions, imports, rules, goals] = await Promise.all([
+    const [transactions, imports, rules, goals, reviews] = await Promise.all([
       context.supabase.from('transactions').delete().eq('user_id', context.userId),
       context.supabase.from('imports').delete().eq('user_id', context.userId),
       context.supabase.from('merchant_rules').delete().eq('user_id', context.userId),
       context.supabase.from('goals').delete().eq('user_id', context.userId),
+      context.supabase.from('suggestion_reviews').delete().eq('user_id', context.userId),
     ]);
-    if (transactions.error ?? imports.error ?? rules.error ?? goals.error) throw new Error('Your workspace could not be cleared.');
+    if (transactions.error ?? imports.error ?? rules.error ?? goals.error ?? reviews.error) throw new Error('Your workspace could not be cleared.');
     return { ok: true };
   });

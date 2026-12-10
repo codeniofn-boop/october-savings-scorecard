@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCSV, parseDate, parseAmount, maskSensitive, categorize, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
 const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true).transactions;
 const base=[...sample(7),...sample(8),...sample(9)];
-const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000};
+const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000,currency:'USD'};
 const report=buildReport(base,goal);
 const mapping:Mapping={date:'Date',description:'Description',amount:'Amount',debit:'',credit:'',dateOrder:'DMY',expensePositive:false};
 describe('Local statement parsing and privacy',()=>{
@@ -19,6 +19,7 @@ describe('Local statement parsing and privacy',()=>{
  it('supports two-digit years without using local timezone',()=>{expect(parseDate('12/31/26')).toBe('2026-12-31');});
  it('masks full card and account numbers before parsed transactions are stored',()=>{const result=parseCSV('Date,Description,Amount\n2026-07-01,Card 4111 1111 1111 1111 Cafe,-12');expect(result.transactions[0]?.description).toBe('Card [masked]Cafe');expect(JSON.stringify(result.transactions)).not.toContain('4111');expect(maskSensitive('Account 123456789012')).toBe('Account [masked]');});
  it('categorizes unmatched merchants as other',()=>{expect(categorize('Local Studio')).toBe('other');});
+ it('categorizes Canadian Metro grocery spending separately from transit',()=>{expect(categorize('Metro Ontario')).toBe('groceries');expect(categorize('TTC transit')).toBe('transport');});
  it('excludes own transfers and credit card payments',()=>{expect(excluded('Transfer to own savings')).toBe(true);expect(excluded('Credit card payment')).toBe(true);expect(excluded('Neighborhood Coffee')).toBe(false);});
 });
 describe('De-duplication and recurring charges',()=>{

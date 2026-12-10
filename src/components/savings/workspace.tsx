@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
-import { buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category } from '@/domain/engine';
+import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category, type Currency } from '@/domain/engine';
+import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } from '@/domain/quarterly';
 import { useAuth } from './auth';
 import {
   clearSamplesFn,
@@ -10,9 +11,11 @@ import {
   saveGoalFn,
   saveMerchantRuleFn,
   saveScorecardFn,
+  saveSuggestionReviewFn,
   saveTransactionsFn,
   setCommitmentFn,
   type SavedScorecard,
+  type SavedSuggestionReview,
   type ScorecardResult,
 } from '@/lib/savings.functions';
 
@@ -21,22 +24,29 @@ interface Workspace {
   goal: Goal;
   commitments: Commitment[];
   scorecards: SavedScorecard[];
+  reviews: SavedSuggestionReview[];
+  currency: Currency;
+  setCurrency: (currency: Currency) => void;
   ready: boolean;
   saving: boolean;
   isAuthenticated: boolean;
   hasFourth: boolean;
+  scorecardMonth: string;
+  hasScorecardMonth: boolean;
   updateGoal: (goal: Goal) => Promise<boolean>;
   loadSamples: (fourth?: boolean) => Promise<void>;
   clearSamples: () => Promise<void>;
   addTransactions: (transactions: Transaction[], sourceFormat?: 'csv' | 'pdf') => Promise<number>;
   correctCategory: (merchant: string, category: Category) => Promise<void>;
+  reviewSuggestion: (quarterStart: string, review: SuggestionReview) => Promise<void>;
   toggleCommitment: (commitment: Commitment) => Promise<void>;
   saveScorecard: (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => Promise<void>;
   clearAll: () => Promise<void>;
 }
 
 const Context = createContext<Workspace | null>(null);
-export const defaultGoal: Goal = { name: 'A little more breathing room', amount: 800000, date: '2027-04-01', income: null, startingSavings: 120000 };
+export const defaultGoal: Goal = { name: 'A little more breathing room', amount: 800000, date: '2027-04-01', income: null, startingSavings: 120000, currency: 'USD' };
+const goalFor = (currency: Currency): Goal => ({ ...defaultGoal, currency });
 
 async function readSamples(fourth = false) {
   const months = fourth ? [10] : [7, 8, 9];
@@ -44,7 +54,7 @@ async function readSamples(fourth = false) {
   for (const month of months) {
     const response = await fetch(`/samples/2026-${month}-signed.csv`);
     if (!response.ok) throw new Error('Sample statements could not be loaded.');
-    const parsed = parseCSV(await response.text(), undefined, true);
+    const parsed = parseCSV(await response.text(), undefined, true, 'USD');
     if (parsed.needsMapping) throw new Error('The sample statement needs review.');
     all.push(...parsed.transactions);
   }
@@ -54,9 +64,11 @@ async function readSamples(fourth = false) {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, ready: authReady } = useAuth();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [goal, setGoal] = useState(defaultGoal);
+  const [goals, setGoals] = useState<Record<Currency, Goal>>({ CAD: goalFor('CAD'), USD: goalFor('USD') });
+  const [currency, setCurrency] = useState<Currency>('USD');
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [scorecards, setScorecards] = useState<SavedScorecard[]>([]);
+  const [reviews, setReviews] = useState<SavedSuggestionReview[]>([]);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rules, setRules] = useState<Record<string, Category>>({});
@@ -64,18 +76,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const saveTransactions = useServerFn(saveTransactionsFn);
   const saveGoal = useServerFn(saveGoalFn);
   const saveRule = useServerFn(saveMerchantRuleFn);
+  const saveReview = useServerFn(saveSuggestionReviewFn);
   const setSavedCommitment = useServerFn(setCommitmentFn);
   const saveScore = useServerFn(saveScorecardFn);
   const clearSavedSamples = useServerFn(clearSamplesFn);
   const clearSavedWorkspace = useServerFn(clearWorkspaceFn);
+  const goal = goals[currency];
 
   useEffect(() => {
     let live = true;
     if (!authReady) return;
     setReady(false);
-    setGoal(defaultGoal);
+    setGoals({ CAD: goalFor('CAD'), USD: goalFor('USD') });
+    setCurrency('USD');
     setCommitments([]);
     setScorecards([]);
+    setReviews([]);
     setRules({});
     if (!user) {
       readSamples().then(rows => {
@@ -93,9 +109,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     loadSaved().then(saved => {
       if (!live) return;
       setTransactions(saved.transactions);
-      setGoal(saved.goal ?? defaultGoal);
+      const savedGoals = { CAD: goalFor('CAD'), USD: goalFor('USD') };
+      for (const savedGoal of saved.goals) savedGoals[savedGoal.currency] = savedGoal;
+      setGoals(savedGoals);
+      const latest = [...saved.transactions].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+      if (latest) setCurrency(latest.currency);
       setCommitments(saved.commitments);
       setScorecards(saved.scorecards);
+      setReviews(saved.reviews);
       setRules(saved.rules);
       setReady(true);
     }).catch(() => {
@@ -115,6 +136,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const corrected = rows.map(t => ({ ...t, category: rules[t.merchant] ?? t.category }));
       if (user) await saveTransactions({ data: { transactions: corrected, sourceFormat: 'sample' } });
       setTransactions(previous => deduplicate(previous, corrected));
+      setCurrency('USD');
       toast.success(fourth ? 'October is ready. Your scorecard is updated.' : 'Three sample months are ready.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load samples.');
@@ -136,6 +158,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
     }
     setTransactions(merged);
+    if (rows[0]) setCurrency(rows[0].currency);
     return merged.length - transactions.length;
   }
 
@@ -143,8 +166,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!ready) return false;
     setSaving(true);
     try {
-      if (user) await saveGoal({ data: next });
-      setGoal(next);
+      const updated = { ...next, currency };
+      if (user) await saveGoal({ data: updated });
+      setGoals(previous => ({ ...previous, [currency]: updated }));
       return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Your goal could not be saved.');
@@ -169,17 +193,43 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function reviewSuggestion(quarterStart: string, review: SuggestionReview) {
+    if (!ready || !review.suggestionId) return;
+    setSaving(true);
+    try {
+      if (user) await saveReview({ data: { quarterStart, currency, review } });
+      const saved: SavedSuggestionReview = {
+        suggestionId: review.suggestionId,
+        quarterStart,
+        currency,
+        dismissed: review.dismissed ?? false,
+        ...(review.target === undefined ? {} : { target: review.target }),
+        ...(review.actualPrice === undefined ? {} : { actualPrice: review.actualPrice }),
+      };
+      setReviews(previous => [saved, ...previous.filter(item => !(item.suggestionId === saved.suggestionId && item.quarterStart === quarterStart && item.currency === currency))]);
+      toast.success('Your suggestion changes are saved.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Your suggestion changes could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function toggleCommitment(commitment: Commitment) {
     if (!ready) return;
-    const selected = commitments.some(item => item.id === commitment.id);
-    if (!selected && commitments.length >= 3) {
-      toast.error('Choose up to 3 commitments so your plan stays manageable.');
+    const selected = commitments.some(item => item.id === commitment.id && (item.currency ?? 'USD') === (commitment.currency ?? currency));
+    const currencyCommitments = commitments.filter(item => (item.currency ?? 'USD') === currency);
+    if (!selected && currencyCommitments.length >= 3) {
+      toast.error('Choose up to 3 commitments in each currency so your plan stays manageable.');
       return;
     }
     setSaving(true);
     try {
-      if (user) await setSavedCommitment({ data: { commitment, selected: !selected, goal } });
-      setCommitments(previous => selected ? previous.filter(item => item.id !== commitment.id) : [...previous, commitment]);
+      const updated = { ...commitment, currency: commitment.currency ?? currency };
+      if (user) await setSavedCommitment({ data: { commitment: updated, selected: !selected, goal } });
+      setCommitments(previous => selected
+        ? previous.filter(item => !(item.id === commitment.id && (item.currency ?? 'USD') === currency))
+        : [...previous, updated]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The commitment could not be saved.');
     } finally {
@@ -219,8 +269,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setTransactions([]);
       setCommitments([]);
       setScorecards([]);
+      setReviews([]);
       setRules({});
-      setGoal(defaultGoal);
+      setGoals({ CAD: goalFor('CAD'), USD: goalFor('USD') });
+      setCurrency('USD');
       toast.success(user ? 'Your saved workspace is cleared.' : 'This preview session is cleared.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Your workspace could not be cleared.');
@@ -229,20 +281,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const activeMonths = transactions.filter(t => t.currency === currency).map(t => t.date.slice(0, 7)).sort();
+  const scorecardMonth = activeMonths.at(-1) ?? '';
+  const activeCommitments = commitments.filter(c => (c.currency ?? 'USD') === currency);
+  const firstCommitmentMonth = activeCommitments.map(c => c.startedMonth).sort()[0];
+  const hasScorecardMonth = Boolean(scorecardMonth && (firstCommitmentMonth ? scorecardMonth >= firstCommitmentMonth : transactions.some(t => t.currency === currency && t.sample && t.date.startsWith('2026-10'))));
+
   return <Context.Provider value={{
     transactions,
     goal,
     commitments,
     scorecards,
+    reviews,
+    currency,
+    setCurrency,
     ready,
     saving,
     isAuthenticated: Boolean(user),
-    hasFourth: transactions.some(t => t.sample && t.date.startsWith('2026-10')),
+    hasFourth: transactions.some(t => t.currency === currency && t.sample && t.date.startsWith('2026-10')),
+    scorecardMonth,
+    hasScorecardMonth,
     updateGoal,
     loadSamples,
     clearSamples,
     addTransactions,
     correctCategory,
+    reviewSuggestion,
     toggleCommitment,
     saveScorecard,
     clearAll,
@@ -256,6 +320,17 @@ export function useWorkspace() {
 }
 
 export function useReport() {
+  const { transactions, goal, reviews } = useWorkspace();
+  const quarter = quarterForTransactions(transactions, goal.currency);
+  const activeReviews = reviews.filter(review => review.currency === goal.currency && review.quarterStart === `${quarter.first}-01`);
+  return buildQuarterlyReport(transactions, goal, activeReviews);
+}
+
+export function useLegacyReport() {
   const { transactions, goal } = useWorkspace();
   return buildReport(transactions, goal);
+}
+
+export function nextCommitmentMonth(lastQuarterMonth: string) {
+  return addMonths(lastQuarterMonth, 1).slice(0, 7);
 }

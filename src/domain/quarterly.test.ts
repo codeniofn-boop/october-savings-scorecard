@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import { parseCSV, scoreCommitments, type Category, type Currency, type Goal, type Transaction } from './engine';
+import {
+  applySuggestionReviews,
+  availableCurrencies,
+  buildQuarterlyReport,
+  quarterForTransactions,
+  rankSuggestions,
+  strategies,
+  suggestionToCommitment,
+  type MerchantQuarterGroup,
+} from './quarterly';
+
+let sequence = 0;
+function tx(date: string, merchant: string, amount: number, category: Category, currency: Currency = 'CAD'): Transaction {
+  sequence += 1;
+  return { id: `${currency}-${sequence}`, date, merchant: merchant.toLowerCase(), description: merchant, amount, category, currency, excluded: false, sample: false };
+}
+
+const cadGoal: Goal = { name: 'CAD buffer', amount: 100000, date: '2027-01-01', income: null, startingSavings: 0, currency: 'CAD' };
+const usdGoal: Goal = { ...cadGoal, currency: 'USD' };
+
+function fixture() {
+  const rows: Transaction[] = [];
+  for (const month of ['2026-01', '2026-02', '2026-03']) {
+    rows.push(tx(`${month}-01`, 'Employer', 100000, 'income'));
+    rows.push(tx(`${month}-03`, 'Oak Rent', -50000, 'housing'));
+    rows.push(tx(`${month}-08`, 'Local Studio', -2000, 'other'));
+    rows.push(tx(`${month}-12`, 'Bank fee', -500, 'fees'));
+    rows.push(tx(`${month}-15`, 'Rogers', -10000, 'utilities'));
+    rows.push(tx(`${month}-18`, 'Spotify', -999, 'subscriptions'));
+    rows.push(tx(`${month}-02`, 'Loblaws', -10000, 'groceries'));
+    rows.push(tx(`${month}-20`, 'Loblaws', -10000, 'groceries'));
+    rows.push(tx(`${month}-04`, 'Starbucks', -1000, 'dining'));
+    rows.push(tx(`${month}-21`, 'Starbucks', -1000, 'dining'));
+  }
+  rows.push(tx('2026-03-25', 'Spotify', -999, 'subscriptions'));
+  rows.push(tx('2026-02-15', 'No Frills', -5000, 'groceries'));
+  rows.push(tx('2026-01-05', 'Netflix', -1000, 'subscriptions'));
+  rows.push(tx('2026-02-05', 'Netflix', -1000, 'subscriptions'));
+  rows.push(tx('2026-03-05', 'Netflix', -1500, 'subscriptions'));
+  rows.push(tx('2026-03-22', 'US Cafe', -9999, 'dining', 'USD'));
+  rows.push(tx('2025-12-02', 'Loblaws', -10000, 'groceries'));
+  rows.push(tx('2025-11-02', 'Loblaws', -10000, 'groceries'));
+  rows.push(tx('2025-10-02', 'Loblaws', -10000, 'groceries'));
+  rows.push(tx('2025-12-10', 'Previous Only Store', -2500, 'shopping'));
+  return rows;
+}
+
+describe('Rolling currency-specific quarters', () => {
+  it('uses the latest three calendar months and the preceding three for comparison', () => {
+    const report = buildQuarterlyReport(fixture(), cadGoal);
+    expect(report.quarter.months).toEqual(['2026-01', '2026-02', '2026-03']);
+    expect(report.previousQuarter.months).toEqual(['2025-10', '2025-11', '2025-12']);
+    expect(report.comparison.merchants.find(g => g.merchant === 'loblaws')).toMatchObject({ current: 60000, previous: 30000, change: 30000, currentTrips: 6, previousTrips: 3 });
+    expect(report.comparison.merchants.find(g => g.merchant === 'previous only store')).toMatchObject({ current: 0, previous: 2500, change: -2500, currentTrips: 0, previousTrips: 1 });
+  });
+
+  it('keeps CAD and USD transactions and totals separate', () => {
+    const rows = fixture();
+    const cad = buildQuarterlyReport(rows, cadGoal);
+    const usd = buildQuarterlyReport(rows, usdGoal);
+    expect(availableCurrencies(rows)).toEqual(['CAD', 'USD']);
+    expect(cad.merchantGroups.every(group => group.currency === 'CAD')).toBe(true);
+    expect(cad.merchantGroups.some(group => group.merchant === 'us cafe')).toBe(false);
+    expect(usd.spending).toBe(3333);
+    expect(usd.categoryGroups[0]?.total).toBe(9999);
+    expect(usd.quarterSpending).toBe(9999);
+    expect(usd.merchantGroups.map(group => group.merchant)).toEqual(['us cafe']);
+  });
+
+  it('parses C$ amounts and gives CAD transactions distinct fingerprints', () => {
+    const cad = parseCSV('Date,Description,Amount\n2026-03-01,Loblaws,C$12.34', undefined, false, 'CAD').transactions[0]!;
+    const usd = parseCSV('Date,Description,Amount\n2026-03-01,Loblaws,$12.34').transactions[0]!;
+    expect(cad.amount).toBe(1234);
+    expect(cad.currency).toBe('CAD');
+    expect(cad.id).not.toBe(usd.id);
+    expect(quarterForTransactions([cad], 'CAD').months).toEqual(['2026-01', '2026-02', '2026-03']);
+  });
+});
+
+describe('Merchant groups and all eight strategies', () => {
+  const report = buildQuarterlyReport(fixture(), cadGoal);
+  const loblaws = report.merchantGroups.find(group => group.merchant === 'loblaws')!;
+  const option = (strategy: string) => report.suggestions.find(s => s.groupKey === loblaws.key && s.strategy === strategy);
+
+  it('calculates quarter total, monthly average, yearly pace, trips, and average per trip exactly', () => {
+    expect(loblaws).toMatchObject({ total: 60000, monthlyAverage: 20000, yearlyPace: 240000, trips: 6, averagePerTrip: 10000, monthlyTrips: 2 });
+    expect(loblaws.monthlyTotals).toEqual([20000, 20000, 20000]);
+  });
+
+  it('evaluates every strategy for every merchant group', () => {
+    for (const group of report.merchantGroups) expect(group.evaluations.map(evaluation => evaluation.strategy)).toEqual(strategies);
+  });
+
+  it('uses exact transaction history for a one-trip reduction', () => {
+    expect(option('reduce')).toMatchObject({ baseline: 2, target: 1, savings: 10000, monthlyLow: 10000, monthlyHigh: 10000, yearlySavings: 120000, confidence: 'exact' });
+  });
+
+  it('uses the Canadian estimate range and detects an existing cheaper alternative', () => {
+    const noFrills = report.suggestions.find(s => s.groupKey === loblaws.key && s.strategy === 'switch-store' && s.alternative === 'No Frills');
+    expect(noFrills).toMatchObject({ monthlyLow: 1000, monthlyHigh: 3000, savings: 2000, yearlyLow: 12000, yearlyHigh: 36000, confidence: 'estimate range', source: 'Canadian merchant table' });
+    expect(noFrills?.alreadyUsingAlternative).toBe(true);
+    expect(report.suggestions.find(s => s.groupKey === loblaws.key && s.alternative === 'FreshCo')?.alreadyUsingAlternative).toBe(false);
+  });
+
+  it('calculates loyalty as an estimated range rather than an exact price', () => {
+    expect(option('loyalty')).toMatchObject({ monthlyLow: 200, monthlyHigh: 600, savings: 400, yearlySavings: 4800, confidence: 'estimate range' });
+  });
+
+  it('calculates plan switching, cancellation, and fee avoidance', () => {
+    const rogers = report.suggestions.find(s => s.merchant === 'rogers' && s.strategy === 'switch-plan');
+    const netflix = report.suggestions.find(s => s.merchant === 'netflix' && s.strategy === 'cancel');
+    const fee = report.suggestions.find(s => s.category === 'fees' && s.strategy === 'avoid-fees');
+    expect(rogers).toMatchObject({ monthlyLow: 1000, monthlyHigh: 3000, savings: 2000, confidence: 'estimate range' });
+    expect(netflix).toMatchObject({ baseline: 1167, target: 0, savings: 1167, yearlySavings: 14004, confidence: 'exact' });
+    expect(fee).toMatchObject({ baseline: 500, target: 0, savings: 500, yearlySavings: 6000, confidence: 'exact' });
+  });
+
+  it('creates a transaction-exact timing target for frequent eligible purchases', () => {
+    const rows = fixture();
+    rows.push(
+      tx('2026-01-10', 'Loblaws', -10000, 'groceries'), tx('2026-01-11', 'Loblaws', -10000, 'groceries'),
+      tx('2026-02-10', 'Loblaws', -10000, 'groceries'), tx('2026-02-11', 'Loblaws', -10000, 'groceries'),
+      tx('2026-03-10', 'Loblaws', -10000, 'groceries'), tx('2026-03-11', 'Loblaws', -10000, 'groceries'),
+    );
+    const result = buildQuarterlyReport(rows, cadGoal);
+    expect(result.suggestions.find(s => s.merchant === 'loblaws' && s.strategy === 'timing-bulk')).toMatchObject({ baseline: 4, target: 3, savings: 10000, yearlySavings: 120000, confidence: 'exact' });
+  });
+
+  it('covers every spending dollar and explains categories without a suggestion', () => {
+    expect(report.fullyCovered).toBe(true);
+    expect(report.coverageTotal).toBe(report.categoryGroups.reduce((sum, group) => sum + group.total, 0));
+    expect(report.quarterSpending).toBe(report.coverageTotal);
+    expect(report.categoryCoverage.find(c => c.category === 'housing')?.reason).toBeTruthy();
+    expect(report.categoryCoverage.find(c => c.category === 'other')?.suggestionIds).toEqual([]);
+  });
+});
+
+describe('Flags, ranking, reviews, and monthly scoring', () => {
+  const report = buildQuarterlyReport(fixture(), cadGoal);
+
+  it('flags exact recurring increases, duplicates, and frequent small-purchase costs', () => {
+    expect(report.findings.find(f => f.id === 'increase:netflix|subscriptions')).toMatchObject({ monthlyCost: 500, yearlyCost: 6000 });
+    expect(report.findings.find(f => f.id === 'duplicate:spotify|subscriptions')).toMatchObject({ monthlyCost: 999, yearlyCost: 11988 });
+    expect(report.findings.find(f => f.id === 'small:starbucks|dining')).toMatchObject({ monthlyCost: 2000, yearlyCost: 24000 });
+  });
+
+  it('calculates an after-payday spike above an even daily pace', () => {
+    const rows: Transaction[] = [];
+    for (const month of ['2026-01', '2026-02', '2026-03']) {
+      rows.push(tx(`${month}-01`, 'Employer', 100000, 'income'));
+      rows.push(tx(`${month}-01`, 'Coffee', -1000, 'dining'));
+      rows.push(tx(`${month}-20`, 'Coffee', -1000, 'dining'));
+    }
+    const finding = buildQuarterlyReport(rows, cadGoal).findings.find(f => f.type === 'after-payday-spike');
+    expect(finding).toMatchObject({ monthlyCost: 667, yearlyCost: 8004 });
+  });
+
+  it('ranks by savings divided by effort with deterministic tie-breaking', () => {
+    const ranked = rankSuggestions(report.suggestions);
+    expect(ranked[0]).toMatchObject({ merchant: 'loblaws', strategy: 'reduce', savings: 10000, rank: 1 });
+    expect(ranked.slice(0, 4).map(s => s.id)).toEqual([
+      'reduce:loblaws|groceries',
+      'cancel:spotify|subscriptions',
+      'cancel:netflix|subscriptions',
+      'switch-plan:rogers|utilities:fido',
+    ]);
+  });
+
+  it('applies an exact edited target and dismisses a suggestion', () => {
+    const groups = report.merchantGroups as MerchantQuarterGroup[];
+    const original = groups.find(g => g.merchant === 'loblaws')!.options.find(s => s.strategy === 'reduce')!;
+    const edited = applySuggestionReviews(groups, [{ suggestionId: original.id, target: 0 }]).find(s => s.id === original.id)!;
+    expect(edited).toMatchObject({ target: 0, savings: 20000, yearlySavings: 240000, confidence: 'exact' });
+    expect(applySuggestionReviews(groups, [{ suggestionId: original.id, dismissed: true }]).some(s => s.id === original.id)).toBe(false);
+  });
+
+  it('replaces an estimate with a real entered price without calling it exact', () => {
+    const groups = report.merchantGroups as MerchantQuarterGroup[];
+    const original = groups.find(g => g.merchant === 'loblaws')!.options.find(s => s.strategy === 'switch-store')!;
+    const edited = applySuggestionReviews(groups, [{ suggestionId: original.id, actualPrice: 7000 }]).find(s => s.id === original.id)!;
+    expect(edited).toMatchObject({ savings: 6000, monthlyLow: 6000, monthlyHigh: 6000, yearlySavings: 72000, confidence: 'published price', source: 'your entered price' });
+  });
+
+  it('scores only the selected merchant and currency in the chosen month', () => {
+    const suggestion = report.suggestions.find(s => s.merchant === 'loblaws' && s.strategy === 'reduce')!;
+    const commitment = suggestionToCommitment(suggestion, '2026-04');
+    const april = [tx('2026-04-02', 'Loblaws', -9000, 'groceries'), tx('2026-04-03', 'Starbucks', -1000, 'dining'), tx('2026-04-03', 'US Loblaws', -9000, 'groceries', 'USD')];
+    const score = scoreCommitments(april, [commitment], cadGoal, '2026-04');
+    expect(score.results).toHaveLength(1);
+    expect(score.results[0]).toMatchObject({ actual: 1, target: 1, status: 'met' });
+  });
+});
