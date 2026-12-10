@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { narrativeInputSchema, templateNarrative } from '@/domain/narrative';
-import { generateNarrative } from './narrative.server';
+import { fallbackCode, generateNarrative } from './narrative.server';
 const { streamResponse, Gw } = vi.hoisted(()=>({streamResponse:vi.fn(),Gw:class extends Error { code='rate_limited';outcome='not_started'; }}));
 vi.mock('@lovable.dev/ai-gateway',()=>({streamResponse,GatewayError:Gw}));
 const input=narrativeInputSchema.parse({quarter:{first:'2026-01',last:'2026-03',currency:'CAD'},categoryTotals:[{category:'groceries',totalCents:60000,monthlyAverageCents:20000}],merchantTotals:[],suggestions:[],spendingFlags:[],city:null,nearbyPlaces:[]});
@@ -53,4 +53,21 @@ describe('AI writing fallback',()=>{
     streamResponse.mockResolvedValue(output({summary:['Save $9,999.00 now.','Try Imaginary Market.'],actions:[],sections:[{category:'groceries',paragraphs:['Save 5% on food.']}]}));
     expect(await reason()).toBe('ungrounded: "Save $9,999.00 now." (unapproved dollar amount)');
   });
+});
+
+describe('Fallback logging',()=>{
+  it('logs the reason code without the rejected sentence',async()=>{
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+    const bad='Save $50000 at Imaginary Store.';
+    const t=templateNarrative(input);
+    streamResponse.mockResolvedValue(output({...t,summary:t.summary.map(()=>bad),actions:t.actions.map(a=>({...a,text:bad})),sections:t.sections.map(x=>({...x,paragraphs:x.paragraphs.map(()=>bad)}))}));
+    const result=await generateNarrative(input);
+    expect(result.source).toBe('template');
+    expect(warn).toHaveBeenCalled();
+    const logged=JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain('Imaginary Store');
+    expect(logged).not.toContain('50000');
+    warn.mockRestore();
+  });
+  it.each([['ungrounded: "Save $5 at X." (unapproved dollar amount)','ungrounded'],['gateway_error:rate_limited','gateway_error:rate_limited'],['bad_json','bad_json']])('%s → %s',(reason,code)=>{ expect(fallbackCode(reason)).toBe(code); });
 });

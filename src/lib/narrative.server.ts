@@ -1,9 +1,13 @@
 import { factCheckNarrative, narrativeRequest, templateNarrative, type NarrativeInput, type NarrativeReport } from '@/domain/narrative';
 
+/** The part of a fallback reason that is safe to log, e.g. 'ungrounded' or 'gateway_error:rate_limited'. */
+export const fallbackCode = (reason: string) => reason.startsWith('gateway_error:') ? reason.split(/\s/)[0]!.slice(0, 60) : reason.split(/[:\s]/)[0]!.slice(0, 40);
+
 export type NarrativeResult = { report:NarrativeReport; source:'ai'|'template'; fallbackReason:string|null };
 export async function generateNarrative(input:NarrativeInput): Promise<NarrativeResult> {
   const fallback = (reason:string): NarrativeResult => {
-    console.warn('Quarterly writing fell back to built-in report', { reason });
+    // Log only the reason code: the full reason can quote a sentence with the user's stores and amounts.
+    console.warn('Quarterly writing fell back to built-in report', { reason: fallbackCode(reason) });
     return { report:templateNarrative(input), source:'template', fallbackReason:reason.slice(0,400) };
   };
   let sdk: typeof import('@lovable.dev/ai-gateway');
