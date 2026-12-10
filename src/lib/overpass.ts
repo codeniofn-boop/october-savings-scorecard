@@ -61,7 +61,7 @@ export async function searchNearbyPlaces(origin: Coordinates, kind: PlaceKind, o
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-            'User-Agent': 'Pocketplan/1.0 (https://october-savings-scorecard.lovable.app)',
+            'User-Agent': 'Pocketplan/1.0 (https://poktplan.lovable.app)',
           },
           body: new URLSearchParams({ data: overpassQuery(origin, kind) }),
           signal: AbortSignal.timeout(40000),
