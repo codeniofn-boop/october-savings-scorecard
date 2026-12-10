@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
+import { moneyProfileSchema, type MoneyProfile } from '@/domain/profile';
 import { categories, currencies, maskSensitive, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -93,6 +94,7 @@ export interface SavedWorkspace {
   rules: Record<string, Category>;
   scorecards: SavedScorecard[];
   reviews: SavedSuggestionReview[];
+  profile: MoneyProfile | null;
 }
 
 type Client = SupabaseClient<Database>;
@@ -112,15 +114,16 @@ async function ensureGoal(supabase: Client, userId: string, goal: Goal) {
 }
 
 async function readWorkspace(supabase: Client, userId: string): Promise<SavedWorkspace> {
-  const [transactionsResult, goalsResult, commitmentsResult, rulesResult, scorecardsResult, reviewsResult] = await Promise.all([
+  const [transactionsResult, goalsResult, commitmentsResult, rulesResult, scorecardsResult, reviewsResult, profileResult] = await Promise.all([
     supabase.from('transactions').select('*').eq('user_id', userId).order('transaction_date').range(0, 9999),
     supabase.from('goals').select('*').eq('user_id', userId).limit(2),
     supabase.from('commitments').select('*').eq('user_id', userId).eq('active', true).order('created_at').limit(6),
     supabase.from('merchant_rules').select('normalized_merchant, category').eq('user_id', userId).limit(1000),
     supabase.from('scorecards').select('*').eq('user_id', userId).order('month', { ascending: false }).limit(24),
     supabase.from('suggestion_reviews').select('*').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1000),
+    supabase.from('money_profiles').select('home_area, second_area, trips, habits, answers, rounded_location').eq('user_id', userId).maybeSingle(),
   ]);
-  const failure = transactionsResult.error ?? goalsResult.error ?? commitmentsResult.error ?? rulesResult.error ?? scorecardsResult.error ?? reviewsResult.error;
+  const failure = transactionsResult.error ?? goalsResult.error ?? commitmentsResult.error ?? rulesResult.error ?? scorecardsResult.error ?? reviewsResult.error ?? profileResult.error;
   if (failure) throw new Error('Your saved workspace could not be loaded.');
   return {
     transactions: (transactionsResult.data ?? []).map(row => ({
@@ -178,8 +181,35 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       ...(row.target_value === null ? {} : { target: Number(row.target_value) }),
       ...(row.actual_price_cents === null ? {} : { actualPrice: Number(row.actual_price_cents) }),
     })),
+    profile: profileResult.data ? readProfile(profileResult.data) : null,
   };
 }
+
+function readProfile(row: { home_area: string | null; second_area: string | null; trips: unknown; habits: unknown; answers: unknown; rounded_location: unknown }): MoneyProfile | null {
+  const parsed = moneyProfileSchema.safeParse({ homeArea: row.home_area, secondArea: row.second_area, trips: row.trips, habits: row.habits, answers: row.answers, roundedLocation: row.rounded_location });
+  return parsed.success ? parsed.data : null;
+}
+
+// Only the validated profile summary is saved; raw statements never reach this table.
+export const saveProfileFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(moneyProfileSchema)
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.from('money_profiles').upsert({
+      user_id: context.userId, home_area: data.homeArea, second_area: data.secondArea,
+      trips: data.trips, habits: data.habits, answers: data.answers, rounded_location: data.roundedLocation,
+    }, { onConflict: 'user_id' });
+    if (error) throw new Error('Your money profile could not be saved.');
+    return { ok: true };
+  });
+
+export const deleteProfileFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { error } = await context.supabase.from('money_profiles').delete().eq('user_id', context.userId);
+    if (error) throw new Error('Your money profile could not be deleted.');
+    return { ok: true };
+  });
 
 export const loadWorkspaceFn = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
@@ -325,15 +355,16 @@ export const clearSamplesFn = createServerFn({ method: 'POST' })
 export const clearWorkspaceFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [transactions, imports, rules, goals, reviews, narratives] = await Promise.all([
+    const [transactions, imports, rules, goals, reviews, narratives, profile] = await Promise.all([
       context.supabase.from('transactions').delete().eq('user_id', context.userId),
       context.supabase.from('imports').delete().eq('user_id', context.userId),
       context.supabase.from('merchant_rules').delete().eq('user_id', context.userId),
       context.supabase.from('goals').delete().eq('user_id', context.userId),
       context.supabase.from('suggestion_reviews').delete().eq('user_id', context.userId),
       context.supabase.from('quarterly_narratives').delete().eq('user_id', context.userId),
+      context.supabase.from('money_profiles').delete().eq('user_id', context.userId),
     ]);
-    if (transactions.error ?? imports.error ?? rules.error ?? goals.error ?? reviews.error ?? narratives.error) throw new Error('Your workspace could not be cleared.');
+    if (transactions.error ?? imports.error ?? rules.error ?? goals.error ?? reviews.error ?? narratives.error ?? profile.error) throw new Error('Your workspace could not be cleared.');
     return { ok: true };
   });
 

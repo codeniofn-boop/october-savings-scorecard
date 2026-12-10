@@ -48,3 +48,4 @@ use the editor.
 - Generate quarterly narratives only after explicit preview consent through authenticated server functions; stream the SDK to completion and persist the latest validated AI or template report per owner/quarter/currency, avoiding inference during reads.
 
 - Fact-check AI narratives per sentence, swapping failures for the built-in sentence at the same spot and accepting AI when at least 70% pass; persist a short fallback_reason so silent fallbacks stay diagnosable.
+- Keep descriptor parsing, area/trip/habit detection and answer-based swap filtering pure in `src/domain/profile.ts`; persist only the zod-validated profile summary in `money_profiles`, and apply answer filters in `useReport` so every page and the AI input see the same suggestions.

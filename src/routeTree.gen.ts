@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CommitmentsRouteImport } from './routes/commitments'
 import { Route as GoalRouteImport } from './routes/goal'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReportRouteImport } from './routes/report'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ScorecardRouteImport } from './routes/scorecard'
@@ -38,6 +39,11 @@ const CommitmentsRoute = CommitmentsRouteImport.update({
 const GoalRoute = GoalRouteImport.update({
   id: '/goal',
   path: '/goal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReportRoute = ReportRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/commitments': typeof CommitmentsRoute
   '/goal': typeof GoalRoute
+  '/profile': typeof ProfileRoute
   '/report': typeof ReportRoute
   '/reset-password': typeof ResetPasswordRoute
   '/scorecard': typeof ScorecardRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/commitments': typeof CommitmentsRoute
   '/goal': typeof GoalRoute
+  '/profile': typeof ProfileRoute
   '/report': typeof ReportRoute
   '/reset-password': typeof ResetPasswordRoute
   '/scorecard': typeof ScorecardRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/commitments': typeof CommitmentsRoute
   '/goal': typeof GoalRoute
+  '/profile': typeof ProfileRoute
   '/report': typeof ReportRoute
   '/reset-password': typeof ResetPasswordRoute
   '/scorecard': typeof ScorecardRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/commitments'
     | '/goal'
+    | '/profile'
     | '/report'
     | '/reset-password'
     | '/scorecard'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/commitments'
     | '/goal'
+    | '/profile'
     | '/report'
     | '/reset-password'
     | '/scorecard'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/commitments'
     | '/goal'
+    | '/profile'
     | '/report'
     | '/reset-password'
     | '/scorecard'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CommitmentsRoute: typeof CommitmentsRoute
   GoalRoute: typeof GoalRoute
+  ProfileRoute: typeof ProfileRoute
   ReportRoute: typeof ReportRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ScorecardRoute: typeof ScorecardRoute
@@ -188,6 +201,13 @@ declare module '@tanstack/react-router' {
       path: '/goal'
       fullPath: '/goal'
       preLoaderRoute: typeof GoalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/report': {
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CommitmentsRoute: CommitmentsRoute,
   GoalRoute: GoalRoute,
+  ProfileRoute: ProfileRoute,
   ReportRoute: ReportRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ScorecardRoute: ScorecardRoute,

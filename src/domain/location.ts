@@ -1,5 +1,6 @@
 import type { Category, Transaction } from './engine';
 import { canadianMerchants } from './quarterly';
+import { detectAreas } from './profile';
 
 export interface Coordinates { lat: number; lon: number }
 export type PlaceKind = 'gas' | 'groceries' | 'gym' | 'coffee' | 'pharmacy';
@@ -23,13 +24,9 @@ export interface NearbyPlace extends Coordinates {
 }
 
 // Detection is a local hint, not a claim about where the user lives.
-const cities = ['Toronto', 'Ottawa', 'Montreal', 'Montréal', 'Vancouver', 'Calgary', 'Edmonton', 'Winnipeg', 'Halifax', 'Victoria', 'Saskatoon', 'Regina', 'Quebec City', 'Québec', 'Hamilton', 'Mississauga', 'Brampton', 'Kitchener', 'Waterloo', 'London', 'Windsor', 'Kelowna', 'Surrey', 'Burnaby', 'Richmond', 'Seattle', 'New York', 'Chicago', 'Boston', 'Los Angeles', 'San Francisco', 'Portland', 'Austin', 'Denver', 'Miami'];
-export function detectUsualCity(transactions: Pick<Transaction, 'description' | 'amount' | 'excluded'>[]) {
-  const counts = cities.map(city => ({ city, count: transactions.filter(t => t.amount < 0 && !t.excluded && new RegExp(`\\b${city}\\b`, 'i').test(t.description)).length }))
-    .filter(item => item.count >= 2).sort((a, b) => b.count - a.count || a.city.localeCompare(b.city));
-  const first = counts[0];
-  if (!first || first.count === counts[1]?.count) return null;
-  return { city: first.city, matches: first.count };
+export function detectUsualCity(transactions: Transaction[]) {
+  const home = detectAreas(transactions).home;
+  return home ? { city: home.area, matches: home.purchases, confidence: home.confidence } : null;
 }
 
 export function distanceKm(a: Coordinates, b: Coordinates) {

@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { Transaction, Goal, Commitment, Category, Currency } from '@/domain/engine';
 import type { SuggestionReview } from '@/domain/quarterly';
+import type { MoneyProfile } from '@/domain/profile';
 import type { SavedScorecard, SavedSuggestionReview, ScorecardResult } from '@/lib/savings.functions';
 
 export interface Workspace {
@@ -26,6 +27,9 @@ export interface Workspace {
   toggleCommitment: (commitment: Commitment) => Promise<void>;
   saveScorecard: (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => Promise<void>;
   clearAll: () => Promise<void>;
+  profile: MoneyProfile | null;
+  saveProfile: (profile: MoneyProfile) => Promise<boolean>;
+  deleteProfile: () => Promise<void>;
 }
 
 // Keep context identity outside the provider's React Refresh boundary.

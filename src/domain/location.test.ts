@@ -6,17 +6,18 @@ describe('Optional location', () => {
     expect(defaultLocationCountry).toBe('ca');
   });
 
-  it('detects the usual city only from repeated spending descriptions', () => {
-    const rows = ['LOBLAWS TORONTO ON', 'SHELL TORONTO', 'FITNESS OTTAWA'].map(description => ({ description, amount: -1000, excluded: false }));
-    expect(detectUsualCity(rows)).toEqual({ city: 'Toronto', matches: 2 });
+  const tx = (description: string, amount = -1000, i = 0) => ({ id: `${description}-${i}`, date: `2026-07-${String(i % 28 + 1).padStart(2, '0')}`, merchant: description.toLowerCase(), description, amount, currency: 'CAD' as const, category: 'groceries' as const, excluded: false, sample: false });
+  it('detects the usual area only from repeated spending descriptions', () => {
+    const rows = ['LOBLAWS TORONTO ON', 'SHELL TORONTO', 'FITNESS OTTAWA'].map((d, i) => tx(d, -1000, i * 9));
+    expect(detectUsualCity(rows)).toEqual({ city: 'Toronto, ON', matches: 2, confidence: 'low' });
     expect(detectUsualCity(rows.slice(1))).toBeNull();
-    expect(detectUsualCity([...rows, { description: 'PAYROLL OTTAWA', amount: 500000, excluded: false }])).toEqual({ city: 'Toronto', matches: 2 });
+    expect(detectUsualCity([...rows, { ...tx('PAYROLL OTTAWA', 500000, 3), category: 'income' as const }])).toEqual({ city: 'Toronto, ON', matches: 2, confidence: 'low' });
   });
 
   it('does not invent a city when descriptions are ambiguous or tied', () => {
-    const rows = ['TORONTO', 'TORONTO', 'OTTAWA', 'OTTAWA'].map(description => ({ description, amount: -1000, excluded: false }));
+    const rows = ['TORONTO', 'TORONTO', 'OTTAWA', 'OTTAWA'].map((d, i) => tx(d, -1000, i * 9));
     expect(detectUsualCity(rows)).toBeNull();
-    expect(detectUsualCity([{ description: 'GROCERY STORE', amount: -1000, excluded: false }])).toBeNull();
+    expect(detectUsualCity([tx('GROCERY STORE')])).toBeNull();
   });
 
   it('calculates straight-line distance, not a driving route', () => {

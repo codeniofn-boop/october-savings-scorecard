@@ -220,6 +220,54 @@ export type Database = {
           },
         ]
       }
+      money_profiles: {
+        Row: {
+          answers: NonNullable<Json>
+          created_at: string
+          habits: NonNullable<Json>
+          home_area: string | null
+          id: string
+          rounded_location: Json | null
+          second_area: string | null
+          trips: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answers?: NonNullable<Json>
+          created_at?: string
+          habits?: NonNullable<Json>
+          home_area?: string | null
+          id?: string
+          rounded_location?: Json | null
+          second_area?: string | null
+          trips?: NonNullable<Json>
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          created_at?: string
+          habits?: NonNullable<Json>
+          home_area?: string | null
+          id?: string
+          rounded_location?: Json | null
+          second_area?: string | null
+          trips?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "money_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string

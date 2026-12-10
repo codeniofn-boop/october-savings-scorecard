@@ -1,5 +1,5 @@
 import { Link, useLocation, Outlet } from '@tanstack/react-router';
-import { ArrowUpRight, BarChart3, ChartNoAxesCombined, ChevronRight, CircleHelp, ClipboardCheck, FileText, Leaf, LockKeyhole, LogOut, Menu, Plus, Settings, Target, Upload, X } from 'lucide-react';
+import { ArrowUpRight, BarChart3, ChartNoAxesCombined, ChevronRight, CircleHelp, ClipboardCheck, FileText, Leaf, LockKeyhole, LogOut, Menu, Plus, Settings, Target, Upload, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from './workspace';
@@ -13,6 +13,7 @@ const navigation = [
   { to: '/goal', label: 'Savings goal', icon: Target },
   { to: '/commitments', label: 'My commitments', icon: ClipboardCheck },
   { to: '/scorecard', label: 'Monthly scorecard', icon: ChartNoAxesCombined },
+  { to: '/profile', label: 'Your money profile', icon: UserRound },
 ] as const;
 
 export function SavingsShell() {

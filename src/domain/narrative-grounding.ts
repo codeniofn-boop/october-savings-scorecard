@@ -9,7 +9,7 @@ export const storeName = (name: string) => name.replace(/\b\p{L}[\p{L}\p{N}'’]
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const namePattern = (value: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(value)}(?:['’]s)?(?![\\p{L}\\p{N}])`, 'giu');
 export function approvedNames(input: NarrativeInput) {
-  return [...new Set([...input.merchantTotals.map(m => m.merchant), ...input.suggestions.flatMap(s => [s.merchant, ...(s.alternative ? [s.alternative] : [])]), ...input.spendingFlags.flatMap(f => f.merchant ? [f.merchant] : []), ...(input.city ? [input.city] : []), ...input.nearbyPlaces.map(p => p.name)])];
+  return [...new Set([...input.merchantTotals.map(m => m.merchant), ...input.suggestions.flatMap(s => [s.merchant, ...(s.alternative ? [s.alternative] : [])]), ...input.spendingFlags.flatMap(f => f.merchant ? [f.merchant] : []), ...(input.city ? [input.city] : []), ...(input.profile?.homeArea ? [input.profile.homeArea, input.profile.homeArea.split(',')[0] ?? ''] : []), ...input.nearbyPlaces.map(p => p.name)])];
 }
 export function approvedAmounts(input: NarrativeInput) {
   return new Set([...input.categoryTotals.flatMap(c => [c.totalCents,c.monthlyAverageCents]), ...input.merchantTotals.flatMap(m => [m.totalCents,m.monthlyAverageCents]), ...input.suggestions.flatMap(s => [s.monthlyCents,s.yearlyCents,s.monthlyLowCents,s.monthlyHighCents,s.yearlyLowCents,s.yearlyHighCents]), ...input.spendingFlags.flatMap(f => [f.monthlyCents,f.yearlyCents])]);

@@ -70,8 +70,8 @@ export function QuarterlyReportPage() {
 
   return <>
     <PageHeader eyebrow={`${w.currency} · ROLLING THREE-MONTH REPORT`} title="Your quarter, fully accounted for." description={`${quarterName(r.quarter.first, r.quarter.last)} · Exact figures come from your transactions; alternatives are clearly labelled estimates.`} upload />
-    <LocationPanel transactions={w.transactions} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} />
-    <NarrativeReport report={r} city={city} places={nearbyPlaces ?? []} />
+    <LocationPanel transactions={w.transactions} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} homeArea={w.profile?.homeArea ?? null} noCar={w.profile?.answers.transport === 'transit-pass' || w.profile?.answers.transport === 'neither'} />
+    <NarrativeReport report={r} city={city} places={nearbyPlaces ?? []} profile={w.profile} />
     <div className="report-tabs" role="tablist" aria-label="Quarterly report sections">{[
       ['suggestions', 'Ranked suggestions'], ['merchants', 'Merchants'], ['categories', '100% coverage'], ['findings', 'Spending flags'], ['comparison', 'Previous quarter'],
     ].map(([id, label]) => <Button key={id} role="tab" aria-selected={tab === id} variant="ghost" className={tab === id ? 'selected' : ''} onClick={() => setTab(id ?? 'suggestions')}>{label}</Button>)}</div>

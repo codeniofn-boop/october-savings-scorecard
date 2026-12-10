@@ -5,10 +5,13 @@ import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type G
 import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } from '@/domain/quarterly';
 import { useAuth } from './auth';
 import { WorkspaceContext as Context } from './workspace-context';
+import { filterSuggestions, type MoneyProfile } from '@/domain/profile';
 import { commitmentIsSample, defaultCurrency, keepRealRecords, scorecardIsSample } from '@/domain/sample-origin';
 import {
   clearSamplesFn,
   clearWorkspaceFn,
+  deleteProfileFn,
+  saveProfileFn,
   loadWorkspaceFn,
   saveGoalFn,
   saveMerchantRuleFn,
@@ -45,6 +48,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [scorecards, setScorecards] = useState<SavedScorecard[]>([]);
   const [reviews, setReviews] = useState<SavedSuggestionReview[]>([]);
+  const [profile, setProfile] = useState<MoneyProfile | null>(null);
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rules, setRules] = useState<Record<string, Category>>({});
@@ -57,6 +61,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const saveScore = useServerFn(saveScorecardFn);
   const clearSavedSamples = useServerFn(clearSamplesFn);
   const clearSavedWorkspace = useServerFn(clearWorkspaceFn);
+  const saveSavedProfile = useServerFn(saveProfileFn);
+  const deleteSavedProfile = useServerFn(deleteProfileFn);
   const goal = goals[currency];
 
   useEffect(() => {
@@ -69,6 +75,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setScorecards([]);
     setReviews([]);
     setRules({});
+    setProfile(null);
     if (!user) {
       readSamples().then(rows => {
         if (!live) return;
@@ -94,6 +101,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setScorecards(saved.scorecards);
       setReviews(saved.reviews);
       setRules(saved.rules);
+      setProfile(saved.profile);
       setReady(true);
     }).catch(() => {
       if (!live) return;
@@ -248,6 +256,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setScorecards([]);
       setReviews([]);
       setRules({});
+      setProfile(null);
       setGoals({ CAD: goalFor('CAD'), USD: goalFor('USD') });
       setCurrency(defaultCurrency);
       toast.success(user ? 'Your saved workspace is cleared.' : 'This preview session is cleared.');
@@ -256,6 +265,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveProfile(next: MoneyProfile) {
+    setSaving(true);
+    try {
+      if (user) await saveSavedProfile({ data: next });
+      setProfile(next);
+      toast.success(user ? 'Your money profile is saved privately.' : 'Profile kept for this preview session only.');
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Your money profile could not be saved.');
+      return false;
+    } finally { setSaving(false); }
+  }
+
+  async function deleteProfile() {
+    setSaving(true);
+    try {
+      if (user) await deleteSavedProfile();
+      setProfile(null);
+      toast.success('Your money profile is deleted.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Your money profile could not be deleted.');
+    } finally { setSaving(false); }
   }
 
   const activeMonths = transactions.filter(t => t.currency === currency).map(t => t.date.slice(0, 7)).sort();
@@ -287,6 +320,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     toggleCommitment,
     saveScorecard,
     clearAll,
+    profile,
+    saveProfile,
+    deleteProfile,
   }}>{children}</Context.Provider>;
 }
 
@@ -297,10 +333,11 @@ export function useWorkspace() {
 }
 
 export function useReport() {
-  const { transactions, goal, reviews } = useWorkspace();
+  const { transactions, goal, reviews, profile } = useWorkspace();
   const quarter = quarterForTransactions(transactions, goal.currency);
   const activeReviews = reviews.filter(review => review.currency === goal.currency && review.quarterStart === `${quarter.first}-01`);
-  return buildQuarterlyReport(transactions, goal, activeReviews);
+  const report = buildQuarterlyReport(transactions, goal, activeReviews);
+  return profile ? { ...report, suggestions: filterSuggestions(report.suggestions, profile.answers) } : report;
 }
 
 export function useLegacyReport() {

@@ -25,3 +25,4 @@
 - [x] Save the latest report per account/quarter/currency and verify rewriting, reload, privacy, and tests.
 
 - [x] Enable independently written AI prose with strict figure/name validation and readable consent review.
+- [x] Add the money profile page: on-device area/trip/habit detection, optional questions and device location, saved summary with edit/delete, swap filters, ticked-only AI sharing, and tests.
