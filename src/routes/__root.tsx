@@ -17,13 +17,14 @@ import { AuthProvider } from "@/components/savings/auth";
 import { SavingsShell } from "@/components/savings/shell";
 
 function NotFoundComponent() {
+  useEffect(() => { document.title = "Page not found · Pocketplan"; }, []);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="flex min-h-[60vh] items-center justify-center px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+          This page doesn't exist or has moved. Check the address, or head back to your overview.
         </p>
         <div className="mt-6">
           <Link
@@ -78,26 +79,22 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
+    // Each route sets its own title, description and share tags with pageHead().
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Pocketplan — Your personal savings space" },
-      { name: "description", content: "Find clarity in your spending and make room for your savings goals." },
-      { name: "author", content: "Pocketplan" },
-      { property: "og:title", content: "Pocketplan — Your personal savings space" },
-      { property: "og:description", content: "Find clarity in your spending and make room for your savings goals." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#1d5a4b" },
+      { title: "Pocketplan" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "icon", href: "/icon-192.png", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "manifest", href: "/site.webmanifest" },
     ],
   }),
   shellComponent: RootShell,

@@ -13,11 +13,14 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CommitmentsRouteImport } from './routes/commitments'
 import { Route as GoalRouteImport } from './routes/goal'
+import { Route as HelpRouteImport } from './routes/help'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ReportRouteImport } from './routes/report'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ScorecardRouteImport } from './routes/scorecard'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as UploadRouteImport } from './routes/upload'
 
@@ -39,6 +42,16 @@ const CommitmentsRoute = CommitmentsRouteImport.update({
 const GoalRoute = GoalRouteImport.update({
   id: '/goal',
   path: '/goal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -66,6 +79,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TransactionsRoute = TransactionsRouteImport.update({
   id: '/transactions',
   path: '/transactions',
@@ -82,11 +100,14 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/commitments': typeof CommitmentsRoute
   '/goal': typeof GoalRoute
+  '/help': typeof HelpRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/report': typeof ReportRoute
   '/reset-password': typeof ResetPasswordRoute
   '/scorecard': typeof ScorecardRoute
   '/settings': typeof SettingsRoute
+  '/terms': typeof TermsRoute
   '/transactions': typeof TransactionsRoute
   '/upload': typeof UploadRoute
 }
@@ -95,11 +116,14 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/commitments': typeof CommitmentsRoute
   '/goal': typeof GoalRoute
+  '/help': typeof HelpRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/report': typeof ReportRoute
   '/reset-password': typeof ResetPasswordRoute
   '/scorecard': typeof ScorecardRoute
   '/settings': typeof SettingsRoute
+  '/terms': typeof TermsRoute
   '/transactions': typeof TransactionsRoute
   '/upload': typeof UploadRoute
 }
@@ -109,11 +133,14 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/commitments': typeof CommitmentsRoute
   '/goal': typeof GoalRoute
+  '/help': typeof HelpRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/report': typeof ReportRoute
   '/reset-password': typeof ResetPasswordRoute
   '/scorecard': typeof ScorecardRoute
   '/settings': typeof SettingsRoute
+  '/terms': typeof TermsRoute
   '/transactions': typeof TransactionsRoute
   '/upload': typeof UploadRoute
 }
@@ -124,11 +151,14 @@ export interface FileRouteTypes {
     | '/auth'
     | '/commitments'
     | '/goal'
+    | '/help'
+    | '/privacy'
     | '/profile'
     | '/report'
     | '/reset-password'
     | '/scorecard'
     | '/settings'
+    | '/terms'
     | '/transactions'
     | '/upload'
   fileRoutesByTo: FileRoutesByTo
@@ -137,11 +167,14 @@ export interface FileRouteTypes {
     | '/auth'
     | '/commitments'
     | '/goal'
+    | '/help'
+    | '/privacy'
     | '/profile'
     | '/report'
     | '/reset-password'
     | '/scorecard'
     | '/settings'
+    | '/terms'
     | '/transactions'
     | '/upload'
   id:
@@ -150,11 +183,14 @@ export interface FileRouteTypes {
     | '/auth'
     | '/commitments'
     | '/goal'
+    | '/help'
+    | '/privacy'
     | '/profile'
     | '/report'
     | '/reset-password'
     | '/scorecard'
     | '/settings'
+    | '/terms'
     | '/transactions'
     | '/upload'
   fileRoutesById: FileRoutesById
@@ -164,11 +200,14 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CommitmentsRoute: typeof CommitmentsRoute
   GoalRoute: typeof GoalRoute
+  HelpRoute: typeof HelpRoute
+  PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   ReportRoute: typeof ReportRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ScorecardRoute: typeof ScorecardRoute
   SettingsRoute: typeof SettingsRoute
+  TermsRoute: typeof TermsRoute
   TransactionsRoute: typeof TransactionsRoute
   UploadRoute: typeof UploadRoute
 }
@@ -201,6 +240,20 @@ declare module '@tanstack/react-router' {
       path: '/goal'
       fullPath: '/goal'
       preLoaderRoute: typeof GoalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -238,6 +291,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/transactions': {
       id: '/transactions'
       path: '/transactions'
@@ -260,11 +320,14 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CommitmentsRoute: CommitmentsRoute,
   GoalRoute: GoalRoute,
+  HelpRoute: HelpRoute,
+  PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   ReportRoute: ReportRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ScorecardRoute: ScorecardRoute,
   SettingsRoute: SettingsRoute,
+  TermsRoute: TermsRoute,
   TransactionsRoute: TransactionsRoute,
   UploadRoute: UploadRoute,
 }

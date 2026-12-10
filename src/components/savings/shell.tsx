@@ -21,7 +21,7 @@ export function SavingsShell() {
   const [open, setOpen] = useState(false);
   const { transactions, saving, currency, setCurrency } = useWorkspace();
   const { user, signOut } = useAuth();
-  const current = navigation.find(n => n.to === location.pathname)?.label ?? (location.pathname === '/auth' ? 'Sign in' : location.pathname === '/reset-password' ? 'Password recovery' : location.pathname === '/upload' ? 'Upload statements' : 'Settings');
+  const current = navigation.find(n => n.to === location.pathname)?.label ?? (({ '/auth': 'Sign in', '/reset-password': 'Password recovery', '/upload': 'Upload statements', '/settings': 'Settings', '/privacy': 'Privacy policy', '/terms': 'Terms of use', '/help': 'Help' } as Record<string, string>)[location.pathname] ?? 'Page not found');
   const email = user?.email ?? '';
   return <div className="app-shell">
     <aside className={`sidebar ${open ? 'is-open' : ''}`}>
@@ -31,7 +31,7 @@ export function SavingsShell() {
       <div className="sidebar-bottom">
         <div className="sidebar-privacy"><LockKeyhole size={20} /><p>Your money. Your business.<span>Statements stay on your device.</span></p></div>
         <Link to="/settings" className={`nav-link ${location.pathname === '/settings' ? 'active' : ''}`}><Settings size={19} />Settings</Link>
-        <Button variant="ghost" className="nav-link w-full justify-start" onClick={() => { setOpen(false); window.location.assign('/settings'); }}><CircleHelp size={19} />Help & privacy</Button>
+        <Link to="/help" onClick={() => setOpen(false)} className={`nav-link ${location.pathname === '/help' ? 'active' : ''}`}><CircleHelp size={19} />Help</Link>
         <Link to={user ? '/settings' : '/auth'} className="sidebar-account" onClick={() => setOpen(false)}><span className="account-avatar">{user ? email.slice(0, 1).toUpperCase() : 'P'}</span><div><strong>{user ? 'Private account' : 'Sample workspace'}</strong><span>{user ? email : 'Sign in to save your records'}</span></div><ChevronRight size={16} /></Link>
       </div>
     </aside>
@@ -39,7 +39,7 @@ export function SavingsShell() {
     <div className="main-column">
       <header className="topbar"><div className="topbar-left"><Button size="icon" variant="ghost" className="mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</Button><span className="breadcrumb">My workspace <ChevronRight size={13} /><strong>{current}</strong></span></div><div className="topbar-actions"><select className="currency-switcher" aria-label="Report currency" value={currency} onChange={event => setCurrency(event.target.value as Currency)}>{currencies.map(item => <option key={item} value={item}>{item}</option>)}</select><span className="sample-badge"><span />{saving ? 'Saving…' : user ? 'Saved privately' : 'Sample data'}</span>{user ? <Button variant="ghost" size="sm" onClick={() => void signOut()}><LogOut size={15} />Sign out</Button> : <Button variant="outline" asChild><Link to="/auth">Sign in <ArrowUpRight /></Link></Button>}</div></header>
       <main className="main-content"><Outlet /></main>
-      <footer className="app-footer"><span><LockKeyhole size={12} /> {user ? 'Your records are saved to your private account.' : transactions.some(t => !t.sample) ? 'Not signed in: uploads are kept only until you refresh.' : 'Your raw statements never leave your device.'}</span><span>Informational only. Not financial advice.</span></footer>
+      <footer className="app-footer"><span><LockKeyhole size={12} /> {user ? 'Your records are saved to your private account.' : transactions.some(t => !t.sample) ? 'Not signed in: uploads are kept only until you refresh.' : 'Your raw statements never leave your device.'}</span><nav aria-label="Site links" className="footer-links"><span>© {new Date().getFullYear()} Pocketplan</span><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/help">Help</Link><span>Informational only. Not financial advice.</span></nav></footer>
     </div>
   </div>;
 }
