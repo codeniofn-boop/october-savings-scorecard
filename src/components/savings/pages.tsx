@@ -34,4 +34,3 @@ export function ScorecardPage(){
 }
 function SproutIcon(){return <Leaf size={23}/>;}
 
-export { AuthPage, ResetPasswordPage, SettingsPage } from './account-pages';

@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category, type Currency } from '@/domain/engine';
 import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } from '@/domain/quarterly';
 import { useAuth } from './auth';
+import { WorkspaceContext as Context } from './workspace-context';
 import {
   clearSamplesFn,
   clearWorkspaceFn,
@@ -19,32 +20,6 @@ import {
   type ScorecardResult,
 } from '@/lib/savings.functions';
 
-interface Workspace {
-  transactions: Transaction[];
-  goal: Goal;
-  commitments: Commitment[];
-  scorecards: SavedScorecard[];
-  reviews: SavedSuggestionReview[];
-  currency: Currency;
-  setCurrency: (currency: Currency) => void;
-  ready: boolean;
-  saving: boolean;
-  isAuthenticated: boolean;
-  hasFourth: boolean;
-  scorecardMonth: string;
-  hasScorecardMonth: boolean;
-  updateGoal: (goal: Goal) => Promise<boolean>;
-  loadSamples: (fourth?: boolean) => Promise<void>;
-  clearSamples: () => Promise<void>;
-  addTransactions: (transactions: Transaction[], sourceFormat?: 'csv' | 'pdf') => Promise<number>;
-  correctCategory: (merchant: string, category: Category) => Promise<void>;
-  reviewSuggestion: (quarterStart: string, review: SuggestionReview) => Promise<void>;
-  toggleCommitment: (commitment: Commitment) => Promise<void>;
-  saveScorecard: (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => Promise<void>;
-  clearAll: () => Promise<void>;
-}
-
-const Context = createContext<Workspace | null>(null);
 export const defaultGoal: Goal = { name: 'A little more breathing room', amount: 800000, date: '2027-04-01', income: null, startingSavings: 120000, currency: 'USD' };
 const goalFor = (currency: Currency): Goal => ({ ...defaultGoal, currency });
 
