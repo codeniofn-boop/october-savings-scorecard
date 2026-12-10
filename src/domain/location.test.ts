@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { alternativesFor, detectUsualCity, distanceKm, gasSavings, placesFromMap, type MapElement } from './location';
+
+describe('Optional location', () => {
+  it('detects the usual city only from repeated spending descriptions', () => {
+    const rows = ['LOBLAWS TORONTO ON', 'SHELL TORONTO', 'FITNESS OTTAWA'].map(description => ({ description, amount: -1000, excluded: false }));
+    expect(detectUsualCity(rows)).toEqual({ city: 'Toronto', matches: 2 });
+    expect(detectUsualCity(rows.slice(1))).toBeNull();
+    expect(detectUsualCity([...rows, { description: 'PAYROLL OTTAWA', amount: 500000, excluded: false }])).toEqual({ city: 'Toronto', matches: 2 });
+  });
+
+  it('does not invent a city when descriptions are ambiguous or tied', () => {
+    const rows = ['TORONTO', 'TORONTO', 'OTTAWA', 'OTTAWA'].map(description => ({ description, amount: -1000, excluded: false }));
+    expect(detectUsualCity(rows)).toBeNull();
+    expect(detectUsualCity([{ description: 'GROCERY STORE', amount: -1000, excluded: false }])).toBeNull();
+  });
+
+  it('calculates straight-line distance, not a driving route', () => {
+    expect(distanceKm({ lat: 0, lon: 0 }, { lat: 0, lon: 1 })).toBeCloseTo(111.194927, 6);
+    expect(distanceKm({ lat: 43, lon: -79 }, { lat: 43, lon: -79 })).toBe(0);
+  });
+
+  it('lists only named map records with valid nearby geometry and map links', () => {
+    const elements: MapElement[] = [
+      { type: 'node', id: 1, lat: 43, lon: -79, tags: { name: 'Real Grocery', shop: 'supermarket' } },
+      { type: 'node', id: 2, lat: 43, lon: -79, tags: { amenity: 'fuel' } },
+      { type: 'node', id: 3, lat: 45, lon: -79, tags: { name: 'Far Gas', amenity: 'fuel' } },
+      { type: 'node', id: 4, tags: { name: 'Missing geometry', leisure: 'fitness_centre' } },
+      { type: 'node', id: 5, lat: 43.001, lon: -79 },
+      { type: 'node', id: 6, lat: 43.001, lon: -79.001 },
+      { type: 'way', id: 7, nodes: [5, 6], tags: { name: 'Mapped Gym', leisure: 'fitness_centre' } },
+    ];
+    const places = placesFromMap(elements, { lat: 43, lon: -79 });
+    expect(places.map(p => p.name)).toEqual(['Real Grocery', 'Mapped Gym']);
+    expect(places[0]?.url).toBe('https://www.openstreetmap.org/node/1');
+    expect(places[1]?.url).toBe('https://www.openstreetmap.org/way/7');
+    expect(places[1]?.lat).toBe(43.001);
+    expect(placesFromMap([], { lat: 43, lon: -79 })).toEqual([]);
+  });
+
+  it('deducts extra round-trip driving fuel from gas savings using entered prices', () => {
+    expect(gasSavings({ currentPriceCents: 170, alternativePriceCents: 160, litresMonthly: 200, tripsMonthly: 4, extraRoundTripKm: 10, litresPer100Km: 8 })).toEqual({ grossMonthly: 2000, extraDrivingMonthly: 512, netMonthly: 1488, netYearly: 17856 });
+  });
+
+  it('keeps negative net savings visible instead of recommending a costly detour', () => {
+    expect(gasSavings({ currentPriceCents: 170, alternativePriceCents: 169, litresMonthly: 100, tripsMonthly: 4, extraRoundTripKm: 20, litresPer100Km: 10 })).toEqual({ grossMonthly: 100, extraDrivingMonthly: 1352, netMonthly: -1252, netYearly: -15024 });
+    expect(gasSavings({ currentPriceCents: NaN, alternativePriceCents: 160, litresMonthly: 200, tripsMonthly: 4, extraRoundTripKm: 10, litresPer100Km: 8 })).toBeNull();
+  });
+
+  it('excludes the current merchant and unrelated place kinds from switch suggestions', () => {
+    const places = placesFromMap([
+      { type: 'node', id: 1, lat: 43, lon: -79, tags: { name: 'Loblaws', shop: 'supermarket' } },
+      { type: 'node', id: 2, lat: 43, lon: -79, tags: { name: 'No Frills', shop: 'supermarket' } },
+      { type: 'node', id: 3, lat: 43, lon: -79, tags: { name: 'Shell', amenity: 'fuel' } },
+    ], { lat: 43, lon: -79 });
+    expect(alternativesFor(places, 'groceries', 'loblaws toronto', 'LOBLAWS').map(p => p.name)).toEqual(['No Frills']);
+    expect(alternativesFor(places, 'utilities', 'rogers', 'Rogers')).toEqual([]);
+  });
+});

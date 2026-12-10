@@ -6,6 +6,8 @@ import { categoryLabels, money, scoreCommitments } from '@/domain/engine';
 import { strategyLabels, suggestionRangeText, suggestionToCommitment, type QuarterSuggestion, type SpendingFinding } from '@/domain/quarterly';
 import { nextCommitmentMonth, useReport, useWorkspace } from './workspace';
 import { EmptyState, PageHeader } from './shell';
+import { alternativesFor, type NearbyPlace } from '@/domain/location';
+import { LocationPanel, NearbyList } from './nearby-places';
 
 function monthName(month: string) {
   return new Date(`${month}-02T00:00:00Z`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -57,6 +59,8 @@ export function QuarterlyReportPage() {
   const r = useReport();
   const [tab, setTab] = useState('suggestions');
   const [editing, setEditing] = useState<string | null>(null);
+  const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[] | null>(null);
+  useEffect(() => { setNearbyPlaces(null); }, [w.currency]);
   const quarterStart = `${r.quarter.first}-01`;
   const activeCommitments = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency);
 
@@ -64,6 +68,7 @@ export function QuarterlyReportPage() {
 
   return <>
     <PageHeader eyebrow={`${w.currency} · ROLLING THREE-MONTH REPORT`} title="Your quarter, fully accounted for." description={`${quarterName(r.quarter.first, r.quarter.last)} · Exact figures come from your transactions; alternatives are clearly labelled estimates.`} upload />
+    <LocationPanel key={w.currency} transactions={w.transactions} currency={w.currency} onPlaces={setNearbyPlaces} />
     <div className="report-tabs" role="tablist" aria-label="Quarterly report sections">{[
       ['suggestions', 'Ranked suggestions'], ['merchants', 'Merchants'], ['categories', '100% coverage'], ['findings', 'Spending flags'], ['comparison', 'Previous quarter'],
     ].map(([id, label]) => <Button key={id} role="tab" aria-selected={tab === id} variant="ghost" className={tab === id ? 'selected' : ''} onClick={() => setTab(id ?? 'suggestions')}>{label}</Button>)}</div>
@@ -79,6 +84,7 @@ export function QuarterlyReportPage() {
           <SavingsValues suggestion={suggestion} />
           <div className="suggestion-actions"><Button variant={selected ? 'default' : 'outline'} size="sm" disabled={!w.ready || w.saving} onClick={() => void w.toggleCommitment(suggestionToCommitment(suggestion, nextCommitmentMonth(r.quarter.last)))}>{selected ? <><Check />Committed</> : <><Plus />Commit</>}</Button><Button variant="ghost" size="sm" onClick={() => setEditing(editing === suggestion.id ? null : suggestion.id)}><Pencil />Edit</Button><Button variant="ghost" size="sm" onClick={() => void w.reviewSuggestion(quarterStart, { suggestionId: suggestion.id, dismissed: true })}><X />Dismiss</Button></div>
           {editing === suggestion.id && <SuggestionEditor key={suggestion.id} suggestion={suggestion} quarterStart={quarterStart} onClose={() => setEditing(null)} />}
+          {(suggestion.strategy === 'switch-store' || suggestion.strategy === 'switch-plan') && nearbyPlaces !== null && <div className="suggestion-nearby"><h3>Map-verified nearby options</h3><p className="text-xs text-muted-foreground my-2">These places are not verified cheaper; the savings range above is not a price quote for them.</p><NearbyList places={alternativesFor(nearbyPlaces, suggestion.category, suggestion.merchant, suggestion.name)} currency={w.currency} />{!alternativesFor(nearbyPlaces, suggestion.category, suggestion.merchant, suggestion.name).length && <p className="text-xs text-muted-foreground">No matching physical alternatives in this map area. Online plans and at-home options may not have a nearby place.</p>}<p className="location-attribution">© OpenStreetMap contributors</p></div>}
         </article>;
       })}</div>
       {!r.suggestions.length && <div className="empty-state"><h2>No active suggestions.</h2><p>Restore a dismissed option below or review the merchant evaluations.</p></div>}

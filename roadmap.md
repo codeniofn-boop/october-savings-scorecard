@@ -12,3 +12,5 @@
 - [x] Add editable/dismissable suggestions, real-price replacements, persistent reviews, and merchant-level monthly scoring.
 - [x] Add exact quarterly calculation tests and verify the end-to-end browser flow.
 - [x] Run browser flows, database security checks, and automated tests.
+
+- [x] Add optional city/postal-code lookup, OSM-only nearby alternatives, and extra-driving gas calculations with tests.
