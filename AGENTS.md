@@ -46,3 +46,5 @@ use the editor.
 
 - Keep narrative payloads, money/name formatting and conservative free-prose grounding validation in browser-safe domain modules; validate monetary values and entity references independently of the model before accepting generated or saved reports.
 - Generate quarterly narratives only after explicit preview consent through authenticated server functions; stream the SDK to completion and persist the latest validated AI or template report per owner/quarter/currency, avoiding inference during reads.
+
+- Fact-check AI narratives per sentence, swapping failures for the built-in sentence at the same spot and accepting AI when at least 70% pass; persist a short fallback_reason so silent fallbacks stay diagnosable.

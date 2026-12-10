@@ -115,3 +115,43 @@ describe('Private grounded quarterly narratives',()=>{
     expect(formatNarrativeText('At no frills: CAD 1420.8, $1420.80 USD and 142080 cents.',fixtureInput())).toBe('At No Frills: $1,420.80, $1,420.80 and $1,420.80.');
   });
 });
+import { factCheckNarrative, splitSentences } from './narrative';
+describe('Per-sentence fact-checking',()=>{
+  it('replaces only the failing sentence with the built-in sentence for that spot',()=>{
+    const input=fixtureInput(), built=templateNarrative(input), report=templateNarrative(input);
+    report.summary=['You spent $600.00 on groceries this quarter. Save $9,999.99 at Imaginary Market.'];
+    const checked=factCheckNarrative(report,input);
+    if(!checked.ok) throw new Error(checked.reason);
+    expect(checked.replaced).toBe(1);
+    expect(checked.report.summary[0]).toBe(`You spent $600.00 on groceries this quarter. ${splitSentences(built.summary[0] ?? '')[1] ?? splitSentences(built.summary[0] ?? '')[0]}`);
+    expect(checked.passRate).toBeGreaterThanOrEqual(0.7);
+  });
+  it('uses the built-in text for one action that loses its confidence label',()=>{
+    const input=fixtureInput(), built=templateNarrative(input), report=templateNarrative(input);
+    const action=report.actions[0]; if(!action) throw new Error('needs action');
+    action.text='Try a shopping list at Private merchant.';
+    const checked=factCheckNarrative(report,input);
+    if(!checked.ok) throw new Error(checked.reason);
+    expect(checked.report.actions[0]?.text).toBe(built.actions[0]?.text);
+    expect(checked.report.actions.slice(1)).toEqual(built.actions.slice(1));
+  });
+  it('falls back below 70% passing sentences and names the first failure',()=>{
+    const input=fixtureInput(), report=templateNarrative(input);
+    const bad='Shop at Target.';
+    report.summary=[bad,bad,bad,bad,bad];
+    report.sections=report.sections.map(s=>({...s,paragraphs:[bad,bad,bad,bad,bad,bad,bad,bad]}));
+    expect(factCheckNarrative(report,input)).toEqual({ok:false,reason:'ungrounded: "Shop at Target." (unapproved merchant or place)'});
+  });
+  it('reports missing_confidence_label when every action loses its label first',()=>{
+    const input=fixtureInput(), report=templateNarrative(input);
+    report.summary=['Start small.'];
+    report.actions=report.actions.map(a=>({...a,text:'Plan ahead. Keep receipts. Review weekly. Shop with a list.'}));
+    report.sections=report.sections.map(s=>({...s,paragraphs:['Review this next month.']}));
+    const checked=factCheckNarrative(report,input);
+    expect(checked).toEqual({ok:false,reason:'missing_confidence_label'});
+  });
+  it('capitalises DoorDash and CVS Pharmacy properly',()=>{
+    expect(storeName('doordash')).toBe('DoorDash');
+    expect(storeName('cvs pharmacy')).toBe('CVS Pharmacy');
+  });
+});

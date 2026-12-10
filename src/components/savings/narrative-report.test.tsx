@@ -61,4 +61,10 @@ describe('Opt-in quarterly writing',()=>{
     expect(write).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+  it('shows the fallback reason to the signed-in owner',async()=>{
+    const input=narrativeInput(report,null,[]);
+    read.mockResolvedValue({input,report:templateNarrative(input),source:'template',saved:true,updatedAt:'2026-12-10T04:40:00Z',fallbackReason:'bad_json'});
+    mount();
+    expect(await screen.findByText('Built-in report used because: bad_json')).toBeInTheDocument();
+  });
 });

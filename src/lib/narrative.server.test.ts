@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { narrativeInputSchema, templateNarrative } from '@/domain/narrative';
 import { generateNarrative } from './narrative.server';
-const { streamResponse } = vi.hoisted(()=>({streamResponse:vi.fn()}));
-vi.mock('@lovable.dev/ai-gateway',()=>({streamResponse,GatewayError:class extends Error { code='test';outcome='not_started'; }}));
+const { streamResponse, Gw } = vi.hoisted(()=>({streamResponse:vi.fn(),Gw:class extends Error { code='rate_limited';outcome='not_started'; }}));
+vi.mock('@lovable.dev/ai-gateway',()=>({streamResponse,GatewayError:Gw}));
 const input=narrativeInputSchema.parse({quarter:{first:'2026-01',last:'2026-03',currency:'CAD'},categoryTotals:[{category:'groceries',totalCents:60000,monthlyAverageCents:20000}],merchantTotals:[],suggestions:[],spendingFlags:[],city:null,nearbyPlaces:[]});
 async function* output(value:unknown,complete=true) { yield {type:'response.output_text.delta',delta:JSON.stringify(value)}; if(complete) yield {type:'response.completed'}; }
 describe('AI writing fallback',()=>{
@@ -15,12 +15,15 @@ describe('AI writing fallback',()=>{
   });
   it('silently returns the template on unavailability without replaying inference',async()=>{
     streamResponse.mockRejectedValue(new Error('unavailable'));
-    expect(await generateNarrative(input)).toEqual({report:templateNarrative(input),source:'template'});
+    expect(await generateNarrative(input)).toEqual({report:templateNarrative(input),source:'template',fallbackReason:'gateway_error:unexpected'});
     expect(streamResponse).toHaveBeenCalledTimes(1);
   });
-  it('falls back on invented amounts',async()=>{
+  it('replaces a sentence with an invented amount instead of discarding the report',async()=>{
     streamResponse.mockResolvedValue(output({...templateNarrative(input),summary:['Save $50000 at Imaginary Store.']}));
-    expect((await generateNarrative(input)).source).toBe('template');
+    const result=await generateNarrative(input);
+    expect(result.source).toBe('ai');
+    expect(result.report.summary.join(' ')).not.toContain('Imaginary');
+    expect(result.report.summary[0]).toBe(templateNarrative(input).summary[0]);
   });
   it('rejects incomplete streams',async()=>{
     streamResponse.mockResolvedValue(output(templateNarrative(input),false));
@@ -29,11 +32,25 @@ describe('AI writing fallback',()=>{
   it('accepts independently worded plans with supplied values',async()=>{
     const report={...templateNarrative(input),summary:['You spent $600.00 on groceries this quarter. Start with one manageable change that fits your routine.']};
     streamResponse.mockResolvedValue(output(report));
-    expect(await generateNarrative(input)).toEqual({report,source:'ai'});
+    expect(await generateNarrative(input)).toEqual({report,source:'ai',fallbackReason:null});
   });
-  it.each(['Try Imaginary Market.','Save 5%.','Visit Ottawa.'])('silently falls back on an unsupplied reference: %s',async claim=>{
+  it.each(['Try Imaginary Market.','Save 5%.','Visit Ottawa.'])('swaps out a single unsupplied reference: %s',async claim=>{
     streamResponse.mockResolvedValue(output({...templateNarrative(input),summary:[claim]}));
-    expect(await generateNarrative(input)).toEqual({report:templateNarrative(input),source:'template'});
+    const result=await generateNarrative(input);
+    expect(result.source).toBe('ai');
+    expect(result.report.summary).toEqual([templateNarrative(input).summary[0]]);
     expect(streamResponse).toHaveBeenCalledTimes(1);
+  });
+  const reason=async()=>(await generateNarrative(input)).fallbackReason;
+  async function* events(list:unknown[]) { for (const e of list) yield e; }
+  it('records gateway_error:<code>',async()=>{ streamResponse.mockRejectedValue(new Gw('x')); expect(await reason()).toBe('gateway_error:rate_limited'); });
+  it('records incomplete',async()=>{ streamResponse.mockResolvedValue(events([{type:'response.output_text.delta',delta:'{}'},{type:'response.incomplete'}])); expect(await reason()).toBe('incomplete'); });
+  it('records refused',async()=>{ streamResponse.mockResolvedValue(events([{type:'response.refusal.delta',delta:'no'},{type:'response.completed'}])); expect(await reason()).toBe('refused'); });
+  it('records bad_json',async()=>{ streamResponse.mockResolvedValue(events([{type:'response.output_text.delta',delta:'{not json'},{type:'response.completed'}])); expect(await reason()).toBe('bad_json'); });
+  it('records schema_mismatch',async()=>{ streamResponse.mockResolvedValue(output({summary:'oops'})); expect(await reason()).toBe('schema_mismatch'); });
+  it('records wrong_actions_or_sections',async()=>{ streamResponse.mockResolvedValue(output({...templateNarrative(input),sections:[]})); expect(await reason()).toBe('wrong_actions_or_sections'); });
+  it('records ungrounded with the first rejected sentence and rule',async()=>{
+    streamResponse.mockResolvedValue(output({summary:['Save $9,999.00 now.','Try Imaginary Market.'],actions:[],sections:[{category:'groceries',paragraphs:['Save 5% on food.']}]}));
+    expect(await reason()).toBe('ungrounded: "Save $9,999.00 now." (unapproved dollar amount)');
   });
 });

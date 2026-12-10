@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { categories, currencies, categoryLabels, type Transaction } from './engine';
 import { strategyLabels, type QuarterlyReport } from './quarterly';
 import type { NearbyPlace } from './location';
-import { proseIsGrounded, reportMoney, storeName } from './narrative-grounding';
+import { proseIsGrounded, proseRule, reportMoney, storeName } from './narrative-grounding';
 
 // Reject sensitive strings at the server boundary; never redact after consent.
 export const safeName = z.string().trim().min(1).max(120).refine(value => !/@|\b[A-Z]\d[A-Z][ -]?\d[A-Z]\d\b|\b\d{5}(?:-\d{4})?\b|(?:\d[ -]?){9,19}|\[masked\]/i.test(value), 'Private details are not allowed');
@@ -84,6 +84,53 @@ export function validateNarrative(value: unknown, input: NarrativeInput): Narrat
     return !suggestion || !a.text.toLowerCase().includes(suggestion.confidence);
   })) return null;
   return r;
+}
+export type FactCheck = { ok:true; report:NarrativeReport; passRate:number; replaced:number } | { ok:false; reason:string };
+export const aiPassThreshold = 0.7;
+// Split prose into sentences without breaking amounts such as $1,420.80.
+export const splitSentences = (text: string) => text.split(/(?<=[.!?])\s+(?=["'“(]?[\p{Lu}\d$])/u).map(s => s.trim()).filter(Boolean);
+const clip = (text: string) => text.length > 160 ? `${text.slice(0,157)}…` : text;
+/** Check every AI sentence on its own; failing sentences take the built-in sentence for the same spot. */
+export function factCheckNarrative(value: unknown, input: NarrativeInput): FactCheck {
+  const parsed = narrativeReportSchema.safeParse(value);
+  if (!parsed.success) return { ok:false, reason:'schema_mismatch' };
+  const r = parsed.data, top = input.suggestions.slice(0,5), built = templateNarrative(input);
+  if (r.actions.length !== top.length || r.sections.length !== input.categoryTotals.length || r.actions.some((a,i) => a.id !== top[i]?.id) || r.sections.some((s,i) => s.category !== input.categoryTotals[i]?.category)) return { ok:false, reason:'wrong_actions_or_sections' };
+  let total = 0, passed = 0, replaced = 0;
+  let firstFailure: string | null = null;
+  const fix = (text: string, fallback: string) => {
+    const backup = splitSentences(fallback), used = new Set<string>();
+    return splitSentences(text).map((sentence, index) => {
+      total++;
+      const rule = proseRule(sentence,input);
+      if (!rule) { passed++; return sentence; }
+      firstFailure ??= `ungrounded: "${clip(sentence)}" (${rule})`;
+      replaced++;
+      const swap = backup[Math.min(index, backup.length-1)] ?? '';
+      if (used.has(swap)) return '';
+      used.add(swap); return swap;
+    }).filter(Boolean).join(' ');
+  };
+  const summary = r.summary.map((text,i) => fix(text, built.summary[Math.min(i, built.summary.length-1)] ?? built.summary[0] ?? ''));
+  const actions = r.actions.map((a,i) => {
+    const before = { total, passed };
+    const text = fix(a.text, built.actions[i]?.text ?? '');
+    const label = top[i]?.confidence ?? '';
+    if (text.toLowerCase().includes(label)) return { id:a.id, text };
+    // The whole action loses its label: count its sentences as failed and use the built-in action.
+    passed = before.passed; total = before.total + Math.max(1, total - before.total);
+    firstFailure ??= 'missing_confidence_label';
+    replaced++;
+    return { id:a.id, text: built.actions[i]?.text ?? text };
+  });
+  const sections = r.sections.map((s,i) => {
+    const b = built.sections[i]?.paragraphs ?? [];
+    return { category:s.category, paragraphs:s.paragraphs.map((p,j) => fix(p, b[Math.min(j, b.length-1)] ?? '')).filter(Boolean) };
+  }).map((s,i) => s.paragraphs.length ? s : { category:s.category, paragraphs: built.sections[i]?.paragraphs ?? [] });
+  const passRate = total ? passed / total : 0;
+  if (passRate < aiPassThreshold) return { ok:false, reason: firstFailure ?? 'ungrounded' };
+  const report = validateNarrative({ summary, actions, sections }, input);
+  return report ? { ok:true, report, passRate, replaced } : { ok:false, reason: firstFailure ?? 'ungrounded' };
 }
 export function templateNarrative(input: NarrativeInput): NarrativeReport {
   const v = narrativeVocabulary(input);

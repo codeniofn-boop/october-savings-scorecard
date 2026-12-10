@@ -41,13 +41,14 @@ function NarrativeWriter({ input,signedIn,owner }: { input:NarrativeInput; signe
       const saved = await write({data:{input:approved,consent:true,rewrite:Boolean(latest)}});
       setLocal(saved); client.setQueryData(key,saved);
     } catch {
-      setLocal({input:approved,report:templateNarrative(approved),source:'template',updatedAt:new Date().toISOString(),saved:false});
+      setLocal({input:approved,report:templateNarrative(approved),source:'template',updatedAt:new Date().toISOString(),saved:false,fallbackReason:'gateway_error:request_failed'});
     } finally { setBusy(false); }
   }
   return <section className="report-section" aria-label="Written savings report">
     <div className="section-heading"><h2 className="flex items-center gap-2"><FileText size={19}/>Your quarterly money-saving plan</h2><Button variant="outline" disabled={busy} onClick={()=>setPreview(input)}>{latest ? <RotateCcw/> : <Sparkles/>}{latest ? 'Rewrite' : 'Write my savings report'}</Button></div>
     {busy && <p role="status" className="text-sm text-muted-foreground my-3">Writing from your approved numbers…</p>}
-    <p className="text-xs text-muted-foreground my-3">{source === 'ai' ? 'Written by AI from your numbers — estimates stay estimates' : 'Built-in report from your numbers — estimates stay estimates'}{latest?.saved ? ' · Saved to your account' : ''}</p>
+    <p className="text-xs text-muted-foreground my-3">{source === 'ai' ? 'Written by AI, fact-checked — estimates stay estimates' : 'Built-in report from your numbers — estimates stay estimates'}{latest?.saved ? ' · Saved to your account' : ''}</p>
+    {signedIn && latest?.source === 'template' && latest.fallbackReason && <p className="text-xs text-muted-foreground" data-testid="fallback-reason">Built-in report used because: {latest.fallbackReason}</p>}
     {latest && !latest.saved && signedIn && <p className="text-xs text-muted-foreground">This report is available here but could not be saved to your account.</p>}
     {stale && <p className="text-xs text-muted-foreground my-3">This saved report uses earlier approved numbers. Rewrite to include your latest totals and nearby results.</p>}
     <p className="text-xs text-muted-foreground">All amounts in {input.quarter.currency}</p><h3 className="font-semibold my-3">Summary</h3><p className="text-sm leading-relaxed">{rendered.summary.map(displayText).join(' ')}</p>

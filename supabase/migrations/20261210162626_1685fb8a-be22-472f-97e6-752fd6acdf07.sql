@@ -1,0 +1,1 @@
+ALTER TABLE public.quarterly_narratives ADD COLUMN IF NOT EXISTS fallback_reason text CHECK (fallback_reason IS NULL OR char_length(fallback_reason) <= 400);
