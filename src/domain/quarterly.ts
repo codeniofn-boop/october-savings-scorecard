@@ -153,6 +153,7 @@ export const canadianMerchants: MerchantBenchmark[] = [
   { key: 'sobeys', aliases: ['sobeys'], family: 'grocery', category: 'groceries', alternatives: [{ name: 'FreshCo', savingsPercent: [5, 15] }], loyalty: { name: 'Scene+', savingsPercent: [1, 3] } },
   { key: 'metro', aliases: ['metro'], family: 'grocery', category: 'groceries', alternatives: [{ name: 'Food Basics', savingsPercent: [5, 15] }], loyalty: { name: 'moi rewards', savingsPercent: [1, 3] } },
   { key: 'food-basics', aliases: ['food basics'], family: 'grocery', category: 'groceries', cheaper: true },
+  { key: 'costco-gas', aliases: ['costco gas', 'costco'], family: 'fuel', category: 'transport', cheaper: true },
   { key: 'starbucks', aliases: ['starbucks'], family: 'coffee', category: 'dining', alternatives: [{ name: 'Tim Hortons', savingsPercent: [10, 30] }, { name: 'coffee at home', savingsPercent: [50, 80] }], loyalty: { name: 'Starbucks Rewards', savingsPercent: [1, 5] } },
   { key: 'tim-hortons', aliases: ['tim hortons'], family: 'coffee', category: 'dining', cheaper: true, loyalty: { name: 'Tims Rewards', savingsPercent: [1, 5] } },
   { key: 'rogers', aliases: ['rogers'], family: 'mobile', category: 'utilities', plan: true, alternatives: [{ name: 'Fido', savingsPercent: [10, 30] }, { name: 'Public Mobile', savingsPercent: [10, 30] }] },
@@ -260,7 +261,8 @@ function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { sugg
   if (group.category === 'subscriptions' && recurringMonths >= 2) {
     add('cancel', withSavings(suggestionBase(group, 'cancel', `Cancel ${group.name}`, `Cancelling this recurring charge would free up ${money(group.monthlyAverage, group.currency)} a month, based on your statement amounts.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'exact', source: 'transactions' }, { low: group.monthlyAverage, high: group.monthlyAverage }));
   }
-  if (['dining', 'shopping', 'entertainment', 'travel', 'transport', 'groceries'].includes(group.category) && monthlyTrips >= 2) {
+  const hasTripReduction = ['dining', 'shopping', 'entertainment', 'travel', 'transport', 'groceries'].includes(group.category) && monthlyTrips >= 2;
+  if (hasTripReduction) {
     add('reduce', withSavings(suggestionBase(group, 'reduce', `One fewer trip to ${group.name}`, `Go from ${monthlyTrips} to ${monthlyTrips - 1} purchases in a typical month. Savings use your own average purchase.`, monthlyTrips >= 6 ? 'Easy' : 'Moderate'), { baseline: monthlyTrips, target: monthlyTrips - 1, metric: 'count', confidence: 'exact', source: 'transactions' }, { low: oneFewerTrip, high: oneFewerTrip }));
   }
   if (benchmark?.alternatives?.length) {
@@ -279,11 +281,9 @@ function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { sugg
     add('loyalty', withSavings(suggestionBase(group, 'loyalty', `Check ${loyalty.name}`, `If you already use this program, the estimated range shows what rewards or cashback could be worth. It is not a guaranteed return.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'estimate range', source: 'Canadian merchant table' }, { low: Math.round(group.monthlyAverage * loyalty.savingsPercent[0] / 100), high: Math.round(group.monthlyAverage * loyalty.savingsPercent[1] / 100) }));
   }
   if (group.category === 'fees') {
-    add('avoid-fees', withSavings(suggestionBase(group, 'avoid-fees', `Stop repeat fees at ${group.name}`, `Avoiding these charges would save the average amount actually recorded in your statements.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'exact', source: 'transactions' }, { low: group.monthlyAverage, high: group.monthlyAverage }));
+    add('avoid-fees', withSavings(suggestionBase(group, 'avoid-fees', `Avoid another ${group.name}`, `Avoiding these charges would save the average amount actually recorded in your statements.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'exact', source: 'transactions' }, { low: group.monthlyAverage, high: group.monthlyAverage }));
   }
-  if (['groceries', 'shopping', 'dining'].includes(group.category) && monthlyTrips >= 4) {
-    add('timing-bulk', withSavings(suggestionBase(group, 'timing-bulk', `Combine one ${group.name} trip`, `Combine purchases to make one fewer trip a month. The exact amount uses your own average purchase, not an assumed bulk discount.`, 'Moderate'), { baseline: monthlyTrips, target: monthlyTrips - 1, metric: 'count', confidence: 'exact', source: 'transactions' }, { low: oneFewerTrip, high: oneFewerTrip }));
-  }
+  const hasCombineTripTarget = ['groceries', 'shopping', 'dining'].includes(group.category) && monthlyTrips >= 4;
 
   const reasons: Record<Strategy, string> = {
     cancel: group.category === 'subscriptions' ? 'Not flagged as recurring in at least two months.' : 'No safe basis to assume this entire category can be cancelled.',
@@ -293,7 +293,7 @@ function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { sugg
     negotiate: ['subscriptions', 'utilities'].includes(group.category) ? 'A real quote is needed before claiming a negotiation saving.' : 'No repeatable negotiation saving can be calculated from these transactions.',
     loyalty: 'No built-in loyalty or cashback estimate matches this merchant.',
     'avoid-fees': group.category === 'fees' ? 'No fee spending was recorded.' : 'No fee charge is recorded for this merchant.',
-    'timing-bulk': monthlyTrips < 4 ? 'At least four purchases a month are needed for a combine-trips target.' : 'No realistic timing or bulk rule for this category.',
+    'timing-bulk': hasCombineTripTarget && hasTripReduction ? 'This is the same one-trip saving as Reduce, so only the Reduce option is listed to avoid double-counting.' : monthlyTrips < 4 ? 'At least four purchases a month are needed for a combine-trips target.' : 'No realistic timing or bulk rule for this category.',
   };
   const evaluations = strategies.map(strategy => {
     const matches = suggestions.filter(s => s.strategy === strategy);

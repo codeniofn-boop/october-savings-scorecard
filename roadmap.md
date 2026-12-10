@@ -16,3 +16,4 @@
 - [x] Add optional city/postal-code lookup, OSM-only nearby alternatives, and extra-driving gas calculations with tests.
 
 - [x] Verify sample-only cleanup, cascading account deletion, Sign in breadcrumb, and CAD defaults.
+- [x] Fix Stage 2 location country independence, known-cheaper map labels and ordering, Overpass tag/radius queries, duplicate trip suggestions, and fee titles.

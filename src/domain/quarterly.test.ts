@@ -114,10 +114,10 @@ describe('Merchant groups and all eight strategies', () => {
     const fee = report.suggestions.find(s => s.category === 'fees' && s.strategy === 'avoid-fees');
     expect(rogers).toMatchObject({ monthlyLow: 1000, monthlyHigh: 3000, savings: 2000, confidence: 'estimate range' });
     expect(netflix).toMatchObject({ baseline: 1167, target: 0, savings: 1167, yearlySavings: 14004, confidence: 'exact' });
-    expect(fee).toMatchObject({ baseline: 500, target: 0, savings: 500, yearlySavings: 6000, confidence: 'exact' });
+    expect(fee).toMatchObject({ title: 'Avoid another Bank fee', baseline: 500, target: 0, savings: 500, yearlySavings: 6000, confidence: 'exact' });
   });
 
-  it('creates a transaction-exact timing target for frequent eligible purchases', () => {
+  it('keeps only one identical one-trip saving per merchant', () => {
     const rows = fixture();
     rows.push(
       tx('2026-01-10', 'Loblaws', -10000, 'groceries'), tx('2026-01-11', 'Loblaws', -10000, 'groceries'),
@@ -125,7 +125,10 @@ describe('Merchant groups and all eight strategies', () => {
       tx('2026-03-10', 'Loblaws', -10000, 'groceries'), tx('2026-03-11', 'Loblaws', -10000, 'groceries'),
     );
     const result = buildQuarterlyReport(rows, cadGoal);
-    expect(result.suggestions.find(s => s.merchant === 'loblaws' && s.strategy === 'timing-bulk')).toMatchObject({ baseline: 4, target: 3, savings: 10000, yearlySavings: 120000, confidence: 'exact' });
+    const tripOptions = result.suggestions.filter(s => s.merchant === 'loblaws' && ['reduce', 'timing-bulk'].includes(s.strategy));
+    expect(tripOptions).toHaveLength(1);
+    expect(tripOptions[0]).toMatchObject({ strategy: 'reduce', baseline: 4, target: 3, savings: 10000, yearlySavings: 120000, confidence: 'exact' });
+    expect(result.merchantGroups.find(g => g.merchant === 'loblaws')?.evaluations.find(e => e.strategy === 'timing-bulk')?.suggestionId).toBeNull();
   });
 
   it('covers every spending dollar and explains categories without a suggestion', () => {

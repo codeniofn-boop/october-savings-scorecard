@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { alternativesFor, detectUsualCity, distanceKm, gasSavings, placesFromMap, type MapElement } from './location';
+import { alternativesFor, defaultLocationCountry, detectUsualCity, distanceKm, gasSavings, isUsuallyCheaper, overpassQueries, placesFromMap, type MapElement } from './location';
 
 describe('Optional location', () => {
+  it('defaults to Canada independently of the report currency', () => {
+    expect(defaultLocationCountry).toBe('ca');
+  });
+
   it('detects the usual city only from repeated spending descriptions', () => {
     const rows = ['LOBLAWS TORONTO ON', 'SHELL TORONTO', 'FITNESS OTTAWA'].map(description => ({ description, amount: -1000, excluded: false }));
     expect(detectUsualCity(rows)).toEqual({ city: 'Toronto', matches: 2 });
@@ -24,18 +28,38 @@ describe('Optional location', () => {
     const elements: MapElement[] = [
       { type: 'node', id: 1, lat: 43, lon: -79, tags: { name: 'Real Grocery', shop: 'supermarket' } },
       { type: 'node', id: 2, lat: 43, lon: -79, tags: { amenity: 'fuel' } },
-      { type: 'node', id: 3, lat: 45, lon: -79, tags: { name: 'Far Gas', amenity: 'fuel' } },
+      { type: 'node', id: 3, lat: 48, lon: -79, tags: { name: 'Far Gas', amenity: 'fuel' } },
       { type: 'node', id: 4, tags: { name: 'Missing geometry', leisure: 'fitness_centre' } },
-      { type: 'node', id: 5, lat: 43.001, lon: -79 },
-      { type: 'node', id: 6, lat: 43.001, lon: -79.001 },
-      { type: 'way', id: 7, nodes: [5, 6], tags: { name: 'Mapped Gym', leisure: 'fitness_centre' } },
+      { type: 'way', id: 7, center: { lat: 43.001, lon: -79.001 }, tags: { name: 'Mapped Gym', leisure: 'fitness_centre' } },
+      { type: 'relation', id: 8, center: { lat: 43.002, lon: -79.001 }, tags: { name: 'Mapped Pharmacy', amenity: 'pharmacy' } },
     ];
     const places = placesFromMap(elements, { lat: 43, lon: -79 });
-    expect(places.map(p => p.name)).toEqual(['Real Grocery', 'Mapped Gym']);
+    expect(places.map(p => p.name)).toEqual(['Real Grocery', 'Mapped Gym', 'Mapped Pharmacy']);
     expect(places[0]?.url).toBe('https://www.openstreetmap.org/node/1');
     expect(places[1]?.url).toBe('https://www.openstreetmap.org/way/7');
+    expect(places[2]?.url).toBe('https://www.openstreetmap.org/relation/8');
     expect(places[1]?.lat).toBe(43.001);
     expect(placesFromMap([], { lat: 43, lon: -79 })).toEqual([]);
+  });
+
+  it('uses a 3 km radius for stores and 5 km for gas stations', () => {
+    const places = placesFromMap([
+      { type: 'node', id: 1, lat: 43.04, lon: -79, tags: { name: 'Four Kilometre Gas', amenity: 'fuel' } },
+      { type: 'node', id: 2, lat: 43.04, lon: -79, tags: { name: 'Four Kilometre Grocer', shop: 'supermarket' } },
+      { type: 'node', id: 3, lat: 43.05, lon: -79, tags: { name: 'Six Kilometre Gas', amenity: 'fuel' } },
+    ], { lat: 43, lon: -79 });
+    expect(places.map(place => place.name)).toEqual(['Four Kilometre Gas']);
+  });
+
+  it('builds small Overpass queries with only required place tags and separate radii', () => {
+    const queries = overpassQueries({ lat: 43.6532, lon: -79.3832 });
+    expect(queries).toHaveLength(6);
+    expect(queries.filter(query => query.includes('around:3000,43.6532,-79.3832'))).toHaveLength(5);
+    expect(queries.filter(query => query.includes('around:5000,43.6532,-79.3832'))).toHaveLength(1);
+    expect(queries.some(query => query.includes('["amenity"="fuel"]["name"]'))).toBe(true);
+    expect(queries.some(query => query.includes('["shop"~"^(supermarket|grocery)$"]["name"]'))).toBe(true);
+    expect(queries.every(query => query.endsWith('out 60;'))).toBe(true);
+    expect(queries.every(query => !query.includes('bbox'))).toBe(true);
   });
 
   it('deducts extra round-trip driving fuel from gas savings using entered prices', () => {
@@ -45,6 +69,22 @@ describe('Optional location', () => {
   it('keeps negative net savings visible instead of recommending a costly detour', () => {
     expect(gasSavings({ currentPriceCents: 170, alternativePriceCents: 169, litresMonthly: 100, tripsMonthly: 4, extraRoundTripKm: 20, litresPer100Km: 10 })).toEqual({ grossMonthly: 100, extraDrivingMonthly: 1352, netMonthly: -1252, netYearly: -15024 });
     expect(gasSavings({ currentPriceCents: NaN, alternativePriceCents: 160, litresMonthly: 200, tripsMonthly: 4, extraRoundTripKm: 10, litresPer100Km: 8 })).toBeNull();
+  });
+
+  it('marks only known swap-table matches as usually cheaper and lists them first', () => {
+    const places = placesFromMap([
+      { type: 'node', id: 1, lat: 43, lon: -79, tags: { name: 'Neighbourhood Market', shop: 'supermarket' } },
+      { type: 'node', id: 2, lat: 43.01, lon: -79, tags: { name: 'No Frills', shop: 'supermarket' } },
+      { type: 'node', id: 3, lat: 43.011, lon: -79, tags: { name: 'FreshCo', shop: 'supermarket' } },
+      { type: 'node', id: 4, lat: 43.012, lon: -79, tags: { name: 'Food Basics', shop: 'supermarket' } },
+      { type: 'node', id: 5, lat: 43.02, lon: -79, tags: { name: 'Costco Gas', amenity: 'fuel' } },
+      { type: 'node', id: 6, lat: 43, lon: -79, tags: { name: 'Local Fuel', amenity: 'fuel' } },
+    ], { lat: 43, lon: -79 });
+    expect(places.map(place => place.name)).toEqual(['No Frills', 'FreshCo', 'Food Basics', 'Costco Gas', 'Neighbourhood Market', 'Local Fuel']);
+    expect(places.find(place => place.name === 'Neighbourhood Market')?.usuallyCheaper).toBe(false);
+    expect(places.find(place => place.name === 'Local Fuel')?.usuallyCheaper).toBe(false);
+    expect(isUsuallyCheaper('Costco', 'groceries')).toBe(false);
+    expect(isUsuallyCheaper('Costco Gasoline', 'gas')).toBe(true);
   });
 
   it('excludes the current merchant and unrelated place kinds from switch suggestions', () => {

@@ -1,13 +1,15 @@
-import type { Transaction } from './engine';
+import type { Category, Transaction } from './engine';
+import { canadianMerchants } from './quarterly';
 
 export interface Coordinates { lat: number; lon: number }
 export type PlaceKind = 'gas' | 'groceries' | 'gym' | 'coffee' | 'pharmacy';
+export const defaultLocationCountry = 'ca' as const;
 export interface MapElement {
   type: string;
   id: number;
   lat?: number;
   lon?: number;
-  nodes?: number[];
+  center?: Coordinates;
   tags?: Record<string, string>;
 }
 export interface NearbyPlace extends Coordinates {
@@ -17,6 +19,7 @@ export interface NearbyPlace extends Coordinates {
   address: string;
   distanceKm: number;
   url: string;
+  usuallyCheaper: boolean;
 }
 
 // Detection is a local hint, not a claim about where the user lives.
@@ -44,30 +47,48 @@ function kindFor(tags: Record<string, string>): PlaceKind | null {
   return null;
 }
 
-export function placesFromMap(elements: MapElement[], origin: Coordinates, radiusKm = 1.5): NearbyPlace[] {
-  const nodes = new Map(elements.filter(e => e.type === 'node').map(e => [e.id, e]));
+const categoryForKind: Record<PlaceKind, Category> = { gas: 'transport', groceries: 'groceries', gym: 'subscriptions', coffee: 'dining', pharmacy: 'health' };
+const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export function isUsuallyCheaper(name: string, kind: PlaceKind) {
+  const normalized = normalizeName(name);
+  const category = categoryForKind[kind];
+  return canadianMerchants.some(entry => entry.cheaper && entry.category === category && entry.aliases.some(alias => normalized.includes(normalizeName(alias))));
+}
+
+export function placesFromMap(elements: MapElement[], origin: Coordinates): NearbyPlace[] {
   const found: NearbyPlace[] = [];
   for (const element of elements) {
-    if (!['node', 'way'].includes(element.type) || !Number.isSafeInteger(element.id) || element.id <= 0) continue;
+    if (!['node', 'way', 'relation'].includes(element.type) || !Number.isSafeInteger(element.id) || element.id <= 0) continue;
     const tags = element.tags ?? {};
     const kind = kindFor(tags);
-    const name = tags['name'] || tags['brand'];
+    const name = tags['name'];
     if (!kind || !name) continue;
-    const geometry = [...new Set(element.nodes ?? [])].flatMap(id => {
-      const node = nodes.get(id);
-      return node && Number.isFinite(node.lat) && Number.isFinite(node.lon) ? [node] : [];
-    });
-    const lat = element.lat ?? (geometry.length ? geometry.reduce((sum, n) => sum + (n.lat ?? 0), 0) / geometry.length : NaN);
-    const lon = element.lon ?? (geometry.length ? geometry.reduce((sum, n) => sum + (n.lon ?? 0), 0) / geometry.length : NaN);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-    const distance = distanceKm(origin, { lat, lon });
-    if (distance > radiusKm) continue;
-    if (found.some(p => p.name.toLowerCase() === name.toLowerCase() && distanceKm(p, { lat, lon }) < .08)) continue;
-    found.push({ id: `${element.type}/${element.id}`, name, kind, lat, lon, distanceKm: distance,
+    const lat = element.lat ?? element.center?.lat;
+    const lon = element.lon ?? element.center?.lon;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat!) > 90 || Math.abs(lon!) > 180) continue;
+    const coordinates = { lat: lat!, lon: lon! };
+    const distance = distanceKm(origin, coordinates);
+    if (distance > (kind === 'gas' ? 5 : 3)) continue;
+    if (found.some(p => p.name.toLowerCase() === name.toLowerCase() && distanceKm(p, coordinates) < .08)) continue;
+    found.push({ id: `${element.type}/${element.id}`, name, kind, ...coordinates, distanceKm: distance, usuallyCheaper: isUsuallyCheaper(name, kind),
       address: [tags['addr:housenumber'], tags['addr:street'], tags['addr:city']].filter(Boolean).join(' '),
       url: `https://www.openstreetmap.org/${element.type}/${element.id}` });
   }
-  return found.sort((a, b) => a.distanceKm - b.distanceKm || a.id.localeCompare(b.id));
+  return found.sort((a, b) => Number(b.usuallyCheaper) - Number(a.usuallyCheaper) || a.distanceKm - b.distanceKm || a.id.localeCompare(b.id));
+}
+
+export function overpassQueries(origin: Coordinates) {
+  const at = (meters: number) => `(around:${meters},${origin.lat},${origin.lon})`;
+  const selectors = [
+    `node${at(3000)}["shop"~"^(supermarket|grocery)$"]["name"]`,
+    `node${at(3000)}["leisure"="fitness_centre"]["name"]`,
+    `node${at(3000)}["sport"="fitness"]["name"]`,
+    `node${at(3000)}["amenity"="cafe"]["name"]`,
+    `node${at(3000)}["amenity"="pharmacy"]["name"]`,
+    `node${at(5000)}["amenity"="fuel"]["name"]`,
+  ];
+  return selectors.map(selector => `[out:json][timeout:25];${selector};out 60;`);
 }
 
 export function gasSavings(input: { currentPriceCents: number; alternativePriceCents: number; litresMonthly: number; tripsMonthly: number; extraRoundTripKm: number; litresPer100Km: number }) {
@@ -80,7 +101,7 @@ export function gasSavings(input: { currentPriceCents: number; alternativePriceC
 
 export function alternativesFor(places: NearbyPlace[], category: string, merchant: string, name: string) {
   const kind = category === 'groceries' ? 'groceries' : category === 'transport' ? 'gas' : category === 'dining' ? 'coffee' : /gym|fitness/i.test(name) ? 'gym' : category === 'health' ? 'pharmacy' : null;
-  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const current = normalize(merchant);
-  return places.filter(place => place.kind === kind && !current.includes(normalize(place.name))).slice(0, 5);
+  const current = normalizeName(merchant);
+  return places.filter(place => place.kind === kind && !current.includes(normalizeName(place.name)))
+    .sort((a, b) => Number(b.usuallyCheaper) - Number(a.usuallyCheaper) || a.distanceKm - b.distanceKm || a.id.localeCompare(b.id)).slice(0, 5);
 }
