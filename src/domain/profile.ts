@@ -1,3 +1,4 @@
+import { mergeTruncatedMerchants } from './merchant';
 import { z } from 'zod';
 import { fixedCategories, maskSensitive, money, type Category, type Currency, type Transaction } from './engine';
 import type { NearbyPlace } from './location';
@@ -70,7 +71,7 @@ export const isSensitive = (t: Pick<Transaction, 'merchant' | 'description' | 'c
 const median = (values: number[]) => { const s = [...values].sort((a, b) => a - b); return s.length ? (s[Math.floor((s.length - 1) / 2)] ?? 0) : 0; };
 
 export function detectHabits(all: Transaction[], currency: Currency): Habit[] {
-  const rows = all.filter(t => t.currency === currency && !t.excluded && !isSensitive(t));
+  const rows = mergeTruncatedMerchants(all.filter(t => t.currency === currency && !t.excluded && !isSensitive(t)));
   const spending = rows.filter(t => t.amount < 0 && t.category !== 'income');
   const flexible = spending.filter(t => !fixedCategories.includes(t.category));
   const habits: Habit[] = [];

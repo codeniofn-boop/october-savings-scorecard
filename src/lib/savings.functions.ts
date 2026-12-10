@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
 import { moneyProfileSchema, type MoneyProfile } from '@/domain/profile';
-import { categories, currencies, maskSensitive, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
+import { categories, currencies, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const moneySchema = z.number().int().safe();
@@ -129,7 +129,8 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
     transactions: (transactionsResult.data ?? []).map(row => ({
       id: row.fingerprint,
       date: row.transaction_date,
-      merchant: row.merchant,
+      // Re-clean saved rows so older imports group with the current merchant names.
+      merchant: normalizeMerchant(row.description) || row.merchant,
       description: row.description,
       amount: Number(row.amount_cents),
       currency: row.currency as Currency,
@@ -162,7 +163,7 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       ...(row.strategy ? { strategy: row.strategy as NonNullable<Commitment['strategy']> } : {}),
       ...(row.confidence ? { confidence: row.confidence as NonNullable<Commitment['confidence']> } : {}),
     })),
-    rules: Object.fromEntries((rulesResult.data ?? []).map(row => [row.normalized_merchant, row.category as Category])),
+    rules: Object.fromEntries((rulesResult.data ?? []).map(row => [normalizeMerchant(row.normalized_merchant) || row.normalized_merchant, row.category as Category])),
     scorecards: (scorecardsResult.data ?? []).map(row => ({
       sample: row.is_sample,
       currency: (goalsResult.data ?? []).find(goal => goal.id === row.goal_id)?.currency as Currency ?? 'CAD',
