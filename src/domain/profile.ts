@@ -104,7 +104,7 @@ export function detectHabits(all: Transaction[], currency: Currency): Habit[] {
     const earlier = monthlyAmounts.slice(0, -1), earlyMid = median(earlier);
     const steady = months.size >= 3 && doubled.length <= 1 && [...perMonth.values()].every(g => g.length <= 2)
       && Math.max(...earlier) - Math.min(...earlier) <= Math.max(earlyMid * 0.05, 50);
-    if (steady) {
+    if (steady && sorted[0]?.category !== 'fees') {
       const first = monthlyAmounts[0] ?? 0, last = monthlyAmounts.at(-1) ?? 0;
       habits.push({ id: `recurring-charge:${merchant}`, kind: 'recurring-charge', title: `Recurring charge: ${storeName(merchant)}`, detail: `About ${money(earlyMid, currency)} a month across ${months.size} months.`, transactionIds: sorted.map(t => t.id) });
       if (last - first >= 50 && last > first * 1.01) habits.push({ id: `price-increase:${merchant}`, kind: 'price-increase', title: `Price went up: ${storeName(merchant)}`, detail: `From ${money(first, currency)} to ${money(last, currency)}.`, transactionIds: [monthly[0]?.id ?? '', monthly.at(-1)?.id ?? ''].filter(Boolean) });

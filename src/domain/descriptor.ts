@@ -12,7 +12,7 @@ const knownCities = ['Quebec City', 'Niagara Falls', 'St Catharines', 'St Johns'
   'Seattle', 'Chicago', 'Boston', 'Portland', 'Austin', 'Denver', 'Miami', 'Houston', 'Dallas', 'Phoenix', 'Atlanta', 'Philadelphia', 'Detroit', 'Minneapolis', 'Buffalo'];
 const cityPrefixes = new Set(['NORTH', 'SOUTH', 'EAST', 'WEST', 'NEW', 'PORT', 'FORT', 'MOUNT', 'ST', 'STE', 'LAKE']);
 export const isPostalArea = (area: string) => /^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(area.trim());
-const noiseWords = /\b(?:POS|PURCHASE|DEBIT|CREDIT|VISA|MC|MASTERCARD|INTERAC|CONTACTLESS|TAP|CHIP|APPLE PAY|GOOGLE PAY|RETAIL|PRE-?AUTH|RECURRING|IDP|FPOS|OPOS|CARD)\b/g;
+const noiseWords = /\b(?:POS|PURCHASE|DEBIT|(?<!PORT )CREDIT|VISA|MC|MASTERCARD|INTERAC|CONTACTLESS|TAP|CHIP|APPLE PAY|GOOGLE PAY|RETAIL|PRE-?AUTH|RECURRING|IDP|FPOS|OPOS|CARD)\b/g;
 const genericWords = new Set(['STORE', 'GAS', 'MARKET', 'BAR', 'CAFE', 'FOODS', 'FOOD', 'INC', 'LTD', 'CO', 'THE', 'AND', 'STATION', 'PHARMACY', 'SUPERMARKET']);
 const onlinePattern = /www\.|\.com\b|\.ca\b|\.net\b|https?:|\bonline\b|\bamazon\b|\bamzn\b|\bnetflix\b|\bspotify\b|\bpaypal\b|\bgoogle\b|\bapple\b|\buber ?eats\b|\bdoordash\b|\bskip ?the ?dishes\b|\baudible\b|\bdisney\b|\bsteam\b|\bpatreon\b|\bshopify\b|\b\d{3}[-. ]?\d{3}[-. ]?\d{4}\b/i;
 export const fuelPattern = /\b(shell|esso|petro|petro-canada|husky|pioneer|ultramar|chevron|mobil|exxon|sunoco|circle k|gas|fuel|costco gas)\b/i;

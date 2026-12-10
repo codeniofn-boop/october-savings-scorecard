@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseCSV, parseDate, parseAmount, maskSensitive, categorize, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
+import { parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
 const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true).transactions;
 const base=[...sample(7),...sample(8),...sample(9)];
 const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000,currency:'USD'};
@@ -90,5 +90,26 @@ describe('Canadian statement merchants', () => {
     const { otherShareTooHigh } = await import('./quarterly');
     expect(otherShareTooHigh(31, 100)).toBe(true);
     expect(otherShareTooHigh(30, 100)).toBe(false);
+  });
+});
+
+describe('Real Canadian statement lines',()=>{
+  it.each([
+    ['AMZN MKTP CA*2K3J45 WWW.AMAZON.CA ON','amazon','shopping'],
+    ['SQ *BLUE BOTTLE COFFEE','blue bottle coffee','dining'],
+    ['PAYPAL *STEAMGAMES 4029357733','steamgames','other'],
+    ['PRESTO FARE/K3F7 TORONTO ON','presto','transport'],
+    ['COMPASS VANCOUVER BC','compass','transport'],
+    ['A&W #1234 MISSISSAUGA ON','a and w','dining'],
+    ['AMAZON PRIME*AB12C ON','amazon prime','subscriptions'],
+  ])('%s → %s (%s)',(line,merchant,category)=>{
+    expect(normalizeMerchant(line)).toBe(merchant);
+    expect(categorize(line)).toBe(category);
+  });
+  it('keeps short rule words from matching inside other words',()=>{
+    expect(categorize('INTERAC E-TRANSFER')).not.toBe('fees');
+    expect(categorize('TORRENT HOBBY SHOP')).not.toBe('housing');
+    expect(categorize('OAK STREET RENT')).toBe('housing');
+    expect(categorize('BANK NSF FEE')).toBe('fees');
   });
 });

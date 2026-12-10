@@ -143,3 +143,24 @@ describe('Money profile fixes', () => {
     expect(habits).toContain('Spending picks up right after payday');
   });
 });
+
+describe('Small profile fixes',()=>{
+  it('reads Port Credit as a place, not card wording',()=>{
+    expect(parseDescriptor('METRO 55 PORT CREDIT ON')?.area).toBe('Port Credit, ON');
+    expect(cleanDescriptor('VISA CREDIT SHELL TORONTO ON')).not.toMatch(/CREDIT/);
+  });
+  it('does not list a bank fee as a recurring charge',()=>{
+    const fees=['2026-07-03','2026-08-03','2026-09-03'].map(d=>tx('BANK LATE FEE',d,-2500,'fees','bank late fee'));
+    const habits=detectHabits(fees,'CAD');
+    expect(habits.some(h=>h.kind==='recurring-charge')).toBe(false);
+    expect(habits.some(h=>h.kind==='fees')).toBe(true);
+  });
+  it('leaves rent out of after-payday spending',()=>{
+    const rows=[
+      tx('PAYROLL','2026-07-01',300000,'income','payroll'), tx('PAYROLL','2026-08-01',300000,'income','payroll'), tx('PAYROLL','2026-09-01',300000,'income','payroll'),
+      tx('RENT','2026-07-01',-145000,'housing','rent'), tx('RENT','2026-08-01',-145000,'housing','rent'), tx('RENT','2026-09-01',-145000,'housing','rent'),
+      ...['07','08','09'].flatMap(m=>['08','15','22','29'].map(d=>tx('CAFE',`2026-${m}-${d}`,-1000,'dining','cafe'))),
+    ];
+    expect(detectHabits(rows,'CAD').some(h=>h.kind==='after-payday')).toBe(false);
+  });
+});

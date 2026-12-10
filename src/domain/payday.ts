@@ -1,9 +1,9 @@
-import type { Transaction } from './engine';
+import { fixedCategories, type Transaction } from './engine';
 
 const shiftMonth = (month: string, by: number) => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + by); return d.toISOString().slice(0, 7); };
 
-/** One after-payday rule shared by the Spending report and the money profile: spending in the five days from each deposit versus an even daily pace. */
-export function afterPaydaySpending(rows: Pick<Transaction, 'id' | 'date' | 'amount'>[], first: string, last: string) {
+/** One after-payday rule shared by the Spending report and the money profile: flexible spending in the five days from each deposit versus an even daily pace. Fixed bills (rent, utilities, subscriptions, fees) are left out: paying rent on payday is not a habit. */
+export function afterPaydaySpending(rows: Pick<Transaction, 'id' | 'date' | 'amount' | 'category'>[], first: string, last: string) {
   const windowDays = new Set<string>();
   for (const payday of rows.filter(t => t.amount > 0).map(t => t.date)) {
     for (let offset = 0; offset < 5; offset++) {
@@ -14,7 +14,7 @@ export function afterPaydaySpending(rows: Pick<Transaction, 'id' | 'date' | 'amo
     }
   }
   if (!windowDays.size) return null;
-  const spending = rows.filter(t => t.amount < 0);
+  const spending = rows.filter(t => t.amount < 0 && !fixedCategories.includes(t.category));
   const total = spending.reduce((sum, t) => sum - t.amount, 0);
   const inWindow = spending.filter(t => windowDays.has(t.date));
   const windowSpending = inWindow.reduce((sum, t) => sum - t.amount, 0);
