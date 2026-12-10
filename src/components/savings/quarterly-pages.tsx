@@ -70,7 +70,7 @@ export function QuarterlyReportPage() {
   const quarterStart = `${r.quarter.first}-01`;
   const activeCommitments = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency);
 
-  if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="YOUR QUARTERLY ENGINE" title="Three months. One clear plan." description="Upload statements or load samples to begin." /><EmptyState /></>;
+  if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="YOUR QUARTERLY REPORT" title="Three months. One clear plan." description="Upload statements or load samples to begin." /><EmptyState /></>;
 
   return <>
     <PageHeader eyebrow={`${w.currency} · ROLLING THREE-MONTH REPORT`} title="Your quarter, fully accounted for." description={`${quarterName(r.quarter.first, r.quarter.last)} · Exact figures come from your transactions; alternatives are clearly labelled estimates.`} upload />
