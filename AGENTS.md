@@ -38,6 +38,8 @@ use the editor.
 - Keep quarterly strategies and merchant estimates pure in `src/domain/quarterly.ts`, with no AI or live-price calls; this keeps every financial result deterministic and testable.
 - Keep distinct workspace screens in TanStack file routes and use shared page metadata and shell components; this preserves navigation and leaf-specific metadata.
 - Define shared React contexts in component-free modules and import account screens directly from their implementation; this preserves provider identity across lazy-route hot updates.
-- Keep optional location inference and driving-cost arithmetic in browser-safe domain modules; query OSM only on explicit submission through validated server functions, returning only named map records and never sending financial records.
+- Keep optional location inference and driving-cost arithmetic in browser-safe domain modules; query OSM only on explicit location submission or place-type selection through validated server functions, returning only named map records and never sending financial records.
 
 - Preserve sample provenance on commitments and scorecards; sample cleanup filters explicit flags, while confirmed self-account deletion uses verified server identity and cascades through private profiles.
+
+- Keep nearby searches scoped to one validated place type and cache successful map results by coordinates and type on both the server and in React memory; this avoids repeated provider work without storing financial records.

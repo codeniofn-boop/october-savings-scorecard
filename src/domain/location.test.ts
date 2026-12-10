@@ -51,16 +51,22 @@ describe('Optional location', () => {
     expect(places.map(place => place.name)).toEqual(['Four Kilometre Gas']);
   });
 
-  it('builds one unioned nwr Overpass query with center output and separate radii', () => {
-    const query = overpassQuery({ lat: 43.6532, lon: -79.3832 });
-    expect(query.match(/nwr\(around:/g)).toHaveLength(6);
-    expect(query.match(/around:3000,43\.6532,-79\.3832/g)).toHaveLength(5);
-    expect(query.match(/around:5000,43\.6532,-79\.3832/g)).toHaveLength(1);
-    expect(query).toContain('["amenity"="fuel"]["name"]');
-    expect(query).toContain('["shop"~"^(supermarket|grocery)$"]["name"]');
-    expect(query.match(/\[out:json\]/g)).toHaveLength(1);
+  it.each([
+    ['groceries', '["shop"~"^(supermarket|grocery)$"]', 3000, 1],
+    ['gas', '["amenity"="fuel"]', 5000, 1],
+    ['gym', '["leisure"="fitness_centre"]', 3000, 2],
+    ['coffee', '["amenity"="cafe"]', 3000, 1],
+    ['pharmacy', '["amenity"="pharmacy"]', 3000, 1],
+  ] as const)('queries only the selected %s type with building-aware output', (kind, tag, radius, count) => {
+    const query = overpassQuery({ lat: 43.6532, lon: -79.3832 }, kind);
+    expect(query.match(/nwr\(around:/g)).toHaveLength(count);
+    expect(query.match(new RegExp(`around:${radius},43\\.6532,-79\\.3832`, 'g'))).toHaveLength(count);
+    expect(query).toContain(tag);
+    expect(query).toContain('[timeout:40]');
     expect(query.endsWith(');out center;')).toBe(true);
-    expect(query).not.toContain('bbox');
+    if (kind !== 'gas') expect(query).not.toContain('fuel');
+    if (kind !== 'groceries') expect(query).not.toContain('supermarket');
+    if (kind === 'gym') expect(query).toContain('["sport"="fitness"]');
   });
 
   it('deducts extra round-trip driving fuel from gas savings using entered prices', () => {

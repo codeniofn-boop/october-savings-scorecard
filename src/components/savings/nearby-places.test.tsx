@@ -32,9 +32,38 @@ describe('Location country selection', () => {
     render(<LocationPanel transactions={[]} currency="CAD" onPlaces={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
+    await screen.findByText(/OpenStreetMap returned no named grocery/);
     fireEvent.change(await screen.findByLabelText('Nearby place type'), { target: { value: 'gas' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load gas stations right now — try again");
     expect(screen.queryByText('No gas stations in this area')).not.toBeInTheDocument();
   });
+  it('searches on type selection and instantly reuses each location/type result', async () => {
+    locate.mockResolvedValue({ location: { lat: 43.6532, lon: -79.3832, label: 'Toronto, Ontario' }, error: null });
+    nearby.mockResolvedValue({ places: [], error: null });
+    render(<LocationPanel transactions={[]} currency="CAD" onPlaces={vi.fn()} />);
+    expect(nearby).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
+    await screen.findByText(/OpenStreetMap returned no named grocery/);
+    expect(nearby).toHaveBeenLastCalledWith({ data: { lat: 43.6532, lon: -79.3832, kind: 'groceries' } });
+    fireEvent.change(screen.getByLabelText('Nearby place type'), { target: { value: 'gas' } });
+    await screen.findByText(/OpenStreetMap returned no named gas/);
+    expect(nearby).toHaveBeenLastCalledWith({ data: { lat: 43.6532, lon: -79.3832, kind: 'gas' } });
+    fireEvent.change(screen.getByLabelText('Nearby place type'), { target: { value: 'groceries' } });
+    expect(screen.getByText(/OpenStreetMap returned no named grocery/)).toBeInTheDocument();
+    expect(nearby).toHaveBeenCalledTimes(2);
+    expect(locate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps gas searching visible until its selected-type request settles', async () => {
+    locate.mockResolvedValue({ location: { lat: 43.6532, lon: -79.3832, label: 'Toronto, Ontario' }, error: null });
+    nearby.mockImplementation(() => new Promise(() => {}));
+    render(<LocationPanel transactions={[]} currency="CAD" onPlaces={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Nearby place type'), { target: { value: 'gas' } });
+    fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Searching nearby gas stations — this can take up to 30 seconds');
+    expect(screen.getByLabelText('Nearby place type')).toBeDisabled();
+  });
+
 });

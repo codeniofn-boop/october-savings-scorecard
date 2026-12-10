@@ -66,8 +66,8 @@ export function placesFromMap(elements: MapElement[], origin: Coordinates): Near
     if (!kind || !name) continue;
     const lat = element.lat ?? element.center?.lat;
     const lon = element.lon ?? element.center?.lon;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat!) > 90 || Math.abs(lon!) > 180) continue;
-    const coordinates = { lat: lat!, lon: lon! };
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat === undefined || lon === undefined || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    const coordinates = { lat, lon };
     const distance = distanceKm(origin, coordinates);
     if (distance > (kind === 'gas' ? 5 : 3)) continue;
     if (found.some(p => p.name.toLowerCase() === name.toLowerCase() && distanceKm(p, coordinates) < .08)) continue;
@@ -78,17 +78,16 @@ export function placesFromMap(elements: MapElement[], origin: Coordinates): Near
   return found.sort((a, b) => Number(b.usuallyCheaper) - Number(a.usuallyCheaper) || a.distanceKm - b.distanceKm || a.id.localeCompare(b.id));
 }
 
-export function overpassQuery(origin: Coordinates) {
-  const at = (meters: number) => `(around:${meters},${origin.lat},${origin.lon})`;
-  const selectors = [
-    `nwr${at(3000)}["shop"~"^(supermarket|grocery)$"]["name"]`,
-    `nwr${at(3000)}["leisure"="fitness_centre"]["name"]`,
-    `nwr${at(3000)}["sport"="fitness"]["name"]`,
-    `nwr${at(3000)}["amenity"="cafe"]["name"]`,
-    `nwr${at(3000)}["amenity"="pharmacy"]["name"]`,
-    `nwr${at(5000)}["amenity"="fuel"]["name"]`,
-  ];
-  return `[out:json][timeout:25];(\n${selectors.map(selector => `  ${selector};`).join('\n')}\n);out center;`;
+export function overpassQuery(origin: Coordinates, kind: PlaceKind) {
+  const at = `(around:${kind === 'gas' ? 5000 : 3000},${origin.lat},${origin.lon})`;
+  const tags: Record<PlaceKind, string[]> = {
+    groceries: ['["shop"~"^(supermarket|grocery)$"]'],
+    gas: ['["amenity"="fuel"]'],
+    gym: ['["leisure"="fitness_centre"]', '["sport"="fitness"]'],
+    coffee: ['["amenity"="cafe"]'],
+    pharmacy: ['["amenity"="pharmacy"]'],
+  };
+  return `[out:json][timeout:40];(\n${tags[kind].map(tag => `  nwr${at}${tag}["name"];`).join('\n')}\n);out center;`;
 }
 
 export function gasSavings(input: { currentPriceCents: number; alternativePriceCents: number; litresMonthly: number; tripsMonthly: number; extraRoundTripKm: number; litresPer100Km: number }) {

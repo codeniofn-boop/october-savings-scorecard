@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { overpassQuery, placesFromMap, type Coordinates, type MapElement, type NearbyPlace } from '@/domain/location';
+import { overpassQuery, placesFromMap, type Coordinates, type MapElement, type NearbyPlace, type PlaceKind } from '@/domain/location';
 
 export const overpassServers = [
   { host: 'overpass-api.de', url: 'https://overpass-api.de/api/interpreter' },
@@ -24,7 +24,7 @@ const overpassElement = z.object({
   center: z.object({ lat: z.number(), lon: z.number() }).optional(),
   tags: z.record(z.string(), z.string()).optional(),
 });
-const overpassResponse = z.object({ elements: z.array(overpassElement) });
+const overpassResponse = z.object({ elements: z.array(overpassElement), remark: z.string().optional() });
 
 interface SearchOptions {
   fetchFn?: typeof fetch;
@@ -35,16 +35,16 @@ interface SearchOptions {
 
 const defaultSleep = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
 
-export function nearbyCacheKey(origin: Coordinates) {
-  return `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`;
+export function nearbyCacheKey(origin: Coordinates, kind: PlaceKind) {
+  return `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}:${kind}`;
 }
 
-export async function searchNearbyPlaces(origin: Coordinates, options: SearchOptions = {}) {
+export async function searchNearbyPlaces(origin: Coordinates, kind: PlaceKind, options: SearchOptions = {}) {
   const fetchFn = options.fetchFn ?? fetch;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const cache = options.cache ?? successfulSearches;
-  const key = nearbyCacheKey(origin);
+  const key = nearbyCacheKey(origin, kind);
   const cached = cache.get(key);
   if (cached && cached.expiresAt > now()) {
     return { places: cached.places, overpassServer: cached.overpassServer, cached: true, error: null };
@@ -63,11 +63,12 @@ export async function searchNearbyPlaces(origin: Coordinates, options: SearchOpt
             'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
             'User-Agent': 'Pocketplan/1.0 (https://october-savings-scorecard.lovable.app)',
           },
-          body: new URLSearchParams({ data: overpassQuery(origin) }),
-          signal: AbortSignal.timeout(20000),
+          body: new URLSearchParams({ data: overpassQuery(origin, kind) }),
+          signal: AbortSignal.timeout(40000),
         });
         if (!response.ok) throw new Error(`${server.host} returned ${response.status}`);
         const parsed = overpassResponse.parse(await response.json());
+        if (parsed.remark) throw new Error(`${server.host} returned an incomplete search`);
         const elements: MapElement[] = parsed.elements.map(element => ({
           type: element.type,
           id: element.id,
@@ -76,7 +77,7 @@ export async function searchNearbyPlaces(origin: Coordinates, options: SearchOpt
           ...(element.center === undefined ? {} : { center: element.center }),
           ...(element.tags === undefined ? {} : { tags: element.tags }),
         }));
-        const places = placesFromMap(elements, origin);
+        const places = placesFromMap(elements, origin).filter(place => place.kind === kind);
         if (cache.size >= 100) {
           const oldestKey = cache.keys().next().value;
           if (oldestKey) cache.delete(oldestKey);

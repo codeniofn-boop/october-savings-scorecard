@@ -24,5 +24,5 @@ export const findLocationFn = createServerFn({ method: 'POST' })
   });
 
 export const nearbyPlacesFn = createServerFn({ method: 'POST' })
-  .inputValidator(z.object({ lat: z.number().min(-85).max(85), lon: z.number().min(-180).max(180) }))
-  .handler(async ({ data }) => searchNearbyPlaces(data));
+  .inputValidator(z.object({ lat: z.number().min(-85).max(85), lon: z.number().min(-180).max(180), kind: z.enum(['groceries', 'gas', 'gym', 'coffee', 'pharmacy']) }))
+  .handler(async ({ data }) => searchNearbyPlaces(data, data.kind));
