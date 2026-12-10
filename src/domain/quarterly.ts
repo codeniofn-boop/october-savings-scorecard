@@ -1,13 +1,11 @@
-import { merchantDisplayNames, mergeTruncatedMerchants } from './merchant';
+import { displayMerchantName, mergeTruncatedMerchants } from './merchant';
 import { afterPaydaySpending } from './payday';
 import {
   addMonths,
   buildReport,
   categories,
   categoryLabels,
-  fixedCategories,
   money,
-  recurringCharges,
   type Category,
   type Commitment,
   type Confidence,
@@ -24,12 +22,12 @@ export type Effort = 'Easy' | 'Moderate' | 'Hard';
 export const strategyLabels: Record<Strategy, string> = {
   cancel: 'Cancel',
   reduce: 'Reduce',
-  'switch-store': 'Switch store / brand',
-  'switch-plan': 'Switch plan / tier',
-  negotiate: 'Negotiate / shop around',
-  loyalty: 'Loyalty / cashback',
+  'switch-store': 'Switch store',
+  'switch-plan': 'Cheaper plan',
+  negotiate: 'Shop around',
+  loyalty: 'Rewards',
   'avoid-fees': 'Avoid fees',
-  'timing-bulk': 'Timing / bulk',
+  'timing-bulk': 'Buy in bulk',
 };
 
 export interface SavingsRange {
@@ -198,7 +196,7 @@ function spendingRows(transactions: Transaction[], quarter: Quarter) {
   return transactions.filter(t => inQuarter(t, quarter) && !t.excluded && t.amount < 0);
 }
 
-const merchantLabel = (t: Transaction) => merchantDisplayNames[t.merchant] ?? (!t.merchant ? t.description : t.category === 'fees' ? t.merchant[0]!.toUpperCase() + t.merchant.slice(1) : t.merchant.replace(/\b[a-z]/g, c => c.toUpperCase()));
+const merchantLabel = (t: Transaction) => t.merchant ? displayMerchantName(t.merchant, t.category) : t.description;
 function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant' | 'category'): SpendingGroup[] {
   const groups = new Map<string, Transaction[]>();
   for (const transaction of rows) {

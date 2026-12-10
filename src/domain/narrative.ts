@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { categories, currencies, categoryLabels, type Transaction } from './engine';
-import { strategyLabels, type QuarterlyReport } from './quarterly';
+import { type QuarterlyReport } from './quarterly';
 import type { NearbyPlace } from './location';
 import { proseIsGrounded, proseRule, reportMoney, storeName } from './narrative-grounding';
 
@@ -54,18 +54,29 @@ export function narrativeVocabulary(input: NarrativeInput) {
   const currency = input.quarter.currency;
   const summary = ['Start with a manageable change and review your progress next month.', 'These actions are alternatives, not savings to add together.', 'Estimates are planning ranges, not guaranteed prices or savings.'];
   for (const c of input.categoryTotals.filter(c => c.totalCents > 0)) summary.push(`${categoryLabels[c.category]} spending was ${dollars(c.totalCents, currency)} for the quarter.`);
-  if (input.city) summary.push(`Your optional location is ${input.city}. Check current prices before switching.`);
+  if (input.city) summary.push(`Nearby suggestions are around ${input.city}. Check current prices before switching.`);
+  const confidenceWords = (s: NarrativeInput['suggestions'][number]) => s.confidence === 'exact' ? 'exact, from your statements' : s.confidence === 'published price' ? 'published price, check it is current' : 'estimate range, not a quote';
+  const doThis = (s: NarrativeInput['suggestions'][number]) => ({
+    cancel: `Cancel ${s.merchant}`,
+    reduce: `Cut back a little at ${s.merchant}`,
+    'switch-store': s.alternative ? `Try ${s.alternative} instead of ${s.merchant} when it suits you` : `Try a cheaper option than ${s.merchant}`,
+    'switch-plan': `Look for a cheaper plan with ${s.merchant}`,
+    negotiate: `Shop around, or ask ${s.merchant} for a better rate`,
+    loyalty: `Use ${s.alternative ?? 'a rewards program'} when you shop at ${s.merchant}`,
+    'avoid-fees': `Avoid another ${s.merchant.toLowerCase()}`,
+    'timing-bulk': `Time or bulk-buy your purchases at ${s.merchant}`,
+  })[s.strategy];
   const actionText = new Map(input.suggestions.map(s => [s.id, [
-    `${strategyLabels[s.strategy]} at ${s.merchant}${s.alternative ? `; consider ${s.alternative}` : ''}. Potential savings: ${range(s.monthlyLowCents,s.monthlyHighCents,currency)} per month and ${range(s.yearlyLowCents,s.yearlyHighCents,currency)} per year (${s.confidence}; ${s.effort.toLowerCase()} effort).`,
-    `Focus on ${s.merchant}: ${strategyLabels[s.strategy].toLowerCase()}${s.alternative ? `, considering ${s.alternative}` : ''}. The supplied saving is ${range(s.monthlyLowCents,s.monthlyHighCents,currency)} monthly, or ${range(s.yearlyLowCents,s.yearlyHighCents,currency)} yearly (${s.confidence}; ${s.effort.toLowerCase()} effort).`,
+    `${doThis(s)}. That could save ${range(s.monthlyLowCents,s.monthlyHighCents,currency)} a month, or ${range(s.yearlyLowCents,s.yearlyHighCents,currency)} a year (${confidenceWords(s)}; ${s.effort.toLowerCase()} effort).`,
   ]]));
+  const patternWords: Record<NarrativeInput['spendingFlags'][number]['type'], string> = { 'price-increase': 'a price increase', 'duplicate-subscription': 'a possible duplicate charge', 'after-payday-spike': 'more spending just after payday', 'frequent-small-purchases': 'lots of small purchases' };
   const sections = input.categoryTotals.map(c => {
-    const sentences = [`Quarter spending: ${dollars(c.totalCents,currency)}. Calendar-month average: ${dollars(c.monthlyAverageCents,currency)}.`, 'Choose only changes that fit your circumstances; review the results next month.'];
-    for (const m of input.merchantTotals.filter(m => m.category === c.category)) sentences.push(`${m.merchant} accounted for ${dollars(m.totalCents,currency)} this quarter, averaging ${dollars(m.monthlyAverageCents,currency)} per month.`);
+    const sentences = [`You spent ${dollars(c.totalCents,currency)} this quarter. That is about ${dollars(c.monthlyAverageCents,currency)} a month.`, 'Pick only the changes that suit you, and check how it went next month.'];
+    for (const m of input.merchantTotals.filter(m => m.category === c.category)) sentences.push(`${m.merchant} came to ${dollars(m.totalCents,currency)} this quarter, about ${dollars(m.monthlyAverageCents,currency)} a month.`);
     for (const s of input.suggestions.filter(s => s.category === c.category)) sentences.push(...(actionText.get(s.id) ?? []));
-    for (const f of input.spendingFlags.filter(f => f.category === c.category)) sentences.push(`Review the ${f.type.replaceAll('-',' ')} flag${f.merchant ? ` for ${f.merchant}` : ''}: ${dollars(f.monthlyCents,currency)} monthly and ${dollars(f.yearlyCents,currency)} yearly. This flag is a prompt to check, not proof of a problem.`);
+    for (const f of input.spendingFlags.filter(f => f.category === c.category)) sentences.push(`Worth a look: ${patternWords[f.type]}${f.merchant ? ` at ${f.merchant}` : ''}, about ${dollars(f.monthlyCents,currency)} a month (${dollars(f.yearlyCents,currency)} a year). It is a prompt to check, not proof of a problem.`);
     const placeKind = c.category === 'groceries' ? 'groceries' : c.category === 'transport' ? 'gas' : c.category === 'subscriptions' ? 'gym' : c.category === 'dining' ? 'coffee' : c.category === 'health' ? 'pharmacy' : null;
-    for (const p of input.nearbyPlaces.filter(p => p.kind === placeKind)) sentences.push(`${p.name} is ${p.distanceKm.toFixed(1)} km away in a straight line${p.usuallyCheaper ? ' and is usually cheaper according to the built-in swap table' : ''}; check current price. Map distance is not driving distance.`);
+    for (const p of input.nearbyPlaces.filter(p => p.kind === placeKind)) sentences.push(`${p.name} is about ${p.distanceKm.toFixed(1)} km away in a straight line${p.usuallyCheaper ? ' and is usually cheaper' : ''}. Check current prices before you switch.`);
     if (c.category === 'transport') sentences.push('Account for extra driving fuel before switching gas stations.');
     return { category: c.category, sentences };
   });

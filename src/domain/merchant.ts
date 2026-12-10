@@ -10,6 +10,9 @@ const brands: [RegExp, string][] = [
   [/\bAMZN\b|\bAMAZON\b(?!\s*PRIME)/, 'amazon'],
   [/\bAMAZON\s*PRIME\b|\bPRIME\s*VIDEO\b/, 'amazon prime'],
   [/\bA\s*&\s*W\b/, 'a and w'],
+  [/\b7\s*-?\s*ELEVEN\b|\bSEVEN\s*-?\s*ELEVEN\b/, '7 eleven'],
+  [/\bMC\s*DONALD'?\s*S?\b/, 'mcdonald s'],
+  [/\bDOOR\s*DASH\b|\bDD\s*\*\s*DOORDASH\b/, 'doordash'],
   [/\bPRESTO\b/, 'presto'],
   [/\bCOMPASS\b.*\b(?:VANCOUVER|BC|TRANSLINK)\b|\bTRANSLINK\b/, 'compass'],
 ];
@@ -36,7 +39,20 @@ export function cleanMerchant(description: string): string {
   return tokens.join(' ').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export const merchantDisplayNames: Record<string, string> = { 'uber': 'Uber', 'uber eats': 'Uber Eats', 'tim hortons': 'Tim Hortons', 'mac s convenience': "Mac's Convenience", 'amazon': 'Amazon', 'amazon prime': 'Amazon Prime', 'a and w': 'A&W', 'presto': 'PRESTO', 'compass': 'Compass Card', 'lcbo': 'LCBO' };
+export const merchantDisplayNames: Record<string, string> = { 'uber': 'Uber', 'uber eats': 'Uber Eats', 'tim hortons': 'Tim Hortons', 'mac s convenience': "Mac's Convenience", 'amazon': 'Amazon', 'amazon prime': 'Amazon Prime', 'a and w': 'A&W', 'presto': 'PRESTO', 'compass': 'Compass Card', 'lcbo': 'LCBO', '7 eleven': '7-Eleven', 'mcdonald s': "McDonald's", 'doordash': 'DoorDash' };
+// Brand spellings for single words inside longer names ("cvs pharmacy" → "CVS Pharmacy").
+const brandWords: Record<string, string> = { doordash: 'DoorDash', cvs: 'CVS', ubereats: 'Uber Eats', lcbo: 'LCBO', ikea: 'IKEA', bmo: 'BMO', rbc: 'RBC', td: 'TD', cibc: 'CIBC', ttc: 'TTC', hbo: 'HBO', youtube: 'YouTube', iphone: 'iPhone', paypal: 'PayPal', freshco: 'FreshCo', homesense: 'HomeSense', winners: 'Winners', 'mcdonald': "McDonald's" };
+const keepLower = new Set(['and', 'of', 'the', 'at', 'on', 'for', 'to', 'a']);
+/** The one way a merchant name is shown anywhere in the app or report. */
+export function displayMerchantName(name: string, category?: string): string {
+  const key = name.trim().toLowerCase();
+  if (!key) return name;
+  if (merchantDisplayNames[key]) return merchantDisplayNames[key]!;
+  const words = key.replace(/\s+/g, ' ').split(' ');
+  // Fees read as a phrase ("Bank late fee"), stores as a name ("Whole Foods Market").
+  if (category === 'fees') return words.map((w, i) => brandWords[w] ?? (i === 0 ? w[0]!.toUpperCase() + w.slice(1) : w)).join(' ');
+  return words.map((w, i) => brandWords[w] ?? (i > 0 && keepLower.has(w) ? w : w.replace(/^\p{L}/u, c => c.toUpperCase()))).join(' ').replace(/\b(\p{L}+) S\b/gu, "$1's");
+}
 
 // "mac s convenien" → "mac s convenience": a cut-off name joins the longer merchant it starts.
 export function mergeTruncatedMerchants<T extends { merchant: string }>(rows: T[]): T[] {

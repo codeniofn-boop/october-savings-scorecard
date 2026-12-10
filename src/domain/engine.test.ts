@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { displayMerchantName } from './merchant';
 import { parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
 const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true).transactions;
 const base=[...sample(7),...sample(8),...sample(9)];
@@ -111,5 +112,18 @@ describe('Real Canadian statement lines',()=>{
     expect(categorize('TORRENT HOBBY SHOP')).not.toBe('housing');
     expect(categorize('OAK STREET RENT')).toBe('housing');
     expect(categorize('BANK NSF FEE')).toBe('fees');
+  });
+});
+
+describe('Merchant display names',()=>{
+  it.each([
+    ['doordash',undefined,'DoorDash'],['cvs pharmacy',undefined,'CVS Pharmacy'],['mcdonald s',undefined,"McDonald's"],['a and w',undefined,'A&W'],
+    ['7 eleven',undefined,'7-Eleven'],['harvey s',undefined,"Harvey's"],['whole foods market',undefined,'Whole Foods Market'],['bank late fee','fees','Bank late fee'],
+    ['bank of montreal',undefined,'Bank of Montreal'],
+  ])('%s → %s',(name,category,shown)=>{ expect(displayMerchantName(name,category)).toBe(shown); });
+  it('cleans real lines to the brand',()=>{
+    expect(normalizeMerchant('MCDONALD\'S #40123 TORONTO ON')).toBe('mcdonald s');
+    expect(normalizeMerchant('7-ELEVEN STORE 3345 VANCOUVER BC')).toBe('7 eleven');
+    expect(normalizeMerchant('DD *DOORDASH PIZZAPIZZ')).toBe('doordash');
   });
 });

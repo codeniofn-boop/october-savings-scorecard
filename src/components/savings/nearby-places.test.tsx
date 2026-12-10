@@ -32,7 +32,7 @@ describe('Location country selection', () => {
     render(<LocationPanel transactions={[]} currency="CAD" onPlaces={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
-    await screen.findByText(/OpenStreetMap returned no named grocery/);
+    await screen.findByText(/No grocery[a-z ]* found nearby/);
     fireEvent.change(await screen.findByLabelText('Nearby place type'), { target: { value: 'gas' } });
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load gas stations right now — try again");
     expect(screen.queryByText('No gas stations in this area')).not.toBeInTheDocument();
@@ -44,13 +44,13 @@ describe('Location country selection', () => {
     expect(nearby).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
-    await screen.findByText(/OpenStreetMap returned no named grocery/);
+    await screen.findByText(/No grocery[a-z ]* found nearby/);
     expect(nearby).toHaveBeenLastCalledWith({ data: { lat: 43.6532, lon: -79.3832, kind: 'groceries' } });
     fireEvent.change(screen.getByLabelText('Nearby place type'), { target: { value: 'gas' } });
-    await screen.findByText(/OpenStreetMap returned no named gas/);
+    await screen.findByText(/No gas[a-z ]* found nearby/);
     expect(nearby).toHaveBeenLastCalledWith({ data: { lat: 43.6532, lon: -79.3832, kind: 'gas' } });
     fireEvent.change(screen.getByLabelText('Nearby place type'), { target: { value: 'groceries' } });
-    expect(screen.getByText(/OpenStreetMap returned no named grocery/)).toBeInTheDocument();
+    expect(screen.getByText(/No grocery[a-z ]* found nearby/)).toBeInTheDocument();
     expect(nearby).toHaveBeenCalledTimes(2);
     expect(locate).toHaveBeenCalledTimes(1);
   });

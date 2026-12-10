@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ChevronRight, CircleDollarSign, Coins, Lightbulb, Plus, Sprout, Target, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, Lightbulb, Sprout, Target, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { money as formatMoney, categoryLabels } from '@/domain/engine';
+import { money as formatMoney } from '@/domain/engine';
 import { useWorkspace, useReport } from './workspace';
 import { PageHeader, EmptyState } from './shell';
 import { SpendingChart, SavingsChart } from './charts';

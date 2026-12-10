@@ -65,6 +65,7 @@ describe('Opt-in quarterly writing',()=>{
     const input=narrativeInput(report,null,[]);
     read.mockResolvedValue({input,report:templateNarrative(input),source:'template',saved:true,updatedAt:'2026-12-10T04:40:00Z',fallbackReason:'bad_json'});
     mount();
-    expect(await screen.findByText('Built-in report used because: bad_json')).toBeInTheDocument();
+    expect(await screen.findByText(/The AI's reply couldn't be used/)).toBeInTheDocument();
+    expect(screen.queryByText(/bad_json/)).toBeNull();
   });
 });

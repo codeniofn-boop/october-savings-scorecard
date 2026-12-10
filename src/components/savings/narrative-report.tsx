@@ -16,6 +16,14 @@ import { useAuth } from './auth';
 import { NarrativePreview } from './narrative-preview';
 import { formatNarrativeText } from '@/domain/narrative-grounding';
 
+/** Plain-English reason the AI version wasn't used; the raw code stays in the saved record for support. */
+export function fallbackMessage(reason: string) {
+  const code = reason.split(/[:\s]/)[0];
+  if (code === 'gateway_error') return 'The AI writer was busy or unavailable, so this is the built-in version. Try Rewrite later.';
+  if (code === 'ungrounded' || code === 'missing_confidence_label' || code === 'wrong_actions_or_sections') return "The AI's version didn't match your numbers closely enough, so this is the built-in version. Try Rewrite for another attempt.";
+  return "The AI's reply couldn't be used, so this is the built-in version. Try Rewrite for another attempt.";
+}
+
 export function NarrativeReport({ report, city, places, profile = null }: { report:QuarterlyReport; city:string|null; places:NearbyPlace[]; profile?:MoneyProfile|null }) {
   const input = useMemo(()=>narrativeInput(report,city,places),[report,city,places]);
   const { user } = useAuth();
@@ -52,16 +60,16 @@ function NarrativeWriter({ input,signedIn,owner,profile }: { input:NarrativeInpu
   return <section className="report-section" aria-label="Written savings report">
     <div className="section-heading"><h2 className="flex items-center gap-2"><FileText size={19}/>Your quarterly money-saving plan</h2><Button variant="outline" disabled={busy} onClick={()=>setPreview(input)}>{latest ? <RotateCcw/> : <Sparkles/>}{latest ? 'Rewrite' : 'Write my savings report'}</Button></div>
     {busy && <p role="status" className="text-sm text-muted-foreground my-3">Writing from your approved numbers…</p>}
-    <p className="text-xs text-muted-foreground my-3">{source === 'ai' ? 'Written by AI, fact-checked — estimates stay estimates' : 'Built-in report from your numbers — estimates stay estimates'}{latest?.saved ? ' · Saved to your account' : ''}</p>
-    {signedIn && latest?.source === 'template' && latest.fallbackReason && <p className="text-xs text-muted-foreground" data-testid="fallback-reason">Built-in report used because: {latest.fallbackReason}</p>}
+    <p className="text-xs text-muted-foreground my-3">{source === 'ai' ? 'Written by AI and fact-checked against your numbers' : 'Written from your numbers'}{latest?.saved ? ' · Saved to your account' : ''}</p>
+    {signedIn && latest?.source === 'template' && latest.fallbackReason && <p className="text-xs text-muted-foreground" data-testid="fallback-reason">{fallbackMessage(latest.fallbackReason)}</p>}
     {latest && !latest.saved && signedIn && <p className="text-xs text-muted-foreground">This report is available here but could not be saved to your account.</p>}
     {stale && <p className="text-xs text-muted-foreground my-3">This saved report uses earlier approved numbers. Rewrite to include your latest totals and nearby results.</p>}
     <p className="text-xs text-muted-foreground">All amounts in {input.quarter.currency}</p><h3 className="font-semibold my-3">Summary</h3><p className="text-sm leading-relaxed">{rendered.summary.map(displayText).join(' ')}</p>
     <h3 className="font-semibold my-3">Top {rendered.actions.length} actions · savings versus effort</h3>
     <ol className="list-decimal pl-5 space-y-3 text-sm leading-relaxed">{rendered.actions.map(a=><li key={a.id}>{displayText(a.text)}</li>)}</ol>
     <details className="mt-5"><summary className="cursor-pointer font-semibold">Plan by category</summary><div className="grid gap-5 mt-4 sm:grid-cols-2">{rendered.sections.map(s=><section key={s.category} className="min-w-0"><h3 className="font-semibold mb-2">{categoryLabels[s.category]}</h3>{s.paragraphs.map((p,index)=><p key={index} className="text-sm leading-relaxed mb-2 break-words">{displayText(p)}</p>)}</section>)}</div></details>
-    <p className="text-xs text-muted-foreground mt-4">Informational only, not financial advice. Choose alternatives without adding overlapping savings. Check current prices and extra driving costs.</p>
-    <Dialog open={Boolean(preview)} onOpenChange={open=>{if(!open)setPreview(null);}}><DialogContent className="max-w-3xl max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Review before sending to AI</DialogTitle><DialogDescription>The report is written by an OpenAI model through Lovable’s AI gateway, using only the data below. No raw transactions, descriptions, account numbers, email, or postal code. AI writing may use workspace AI credits; the built-in report remains available.</DialogDescription></DialogHeader>
+    <p className="text-xs text-muted-foreground mt-4">The actions are alternatives, so don't add their savings together. Check current prices and any extra driving.</p>
+    <Dialog open={Boolean(preview)} onOpenChange={open=>{if(!open)setPreview(null);}}><DialogContent className="max-w-3xl max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Review before sending to AI</DialogTitle><DialogDescription>The report is written by an OpenAI model through Lovable’s AI gateway, using only the data below. No raw transactions, descriptions, account numbers, email, or postal code. If AI writing isn't available, you'll get the built-in report instead.</DialogDescription></DialogHeader>
       {profile && ((profile.homeArea && !isPostalArea(profile.homeArea)) || profile.answers.householdSize || profile.answers.transport) && <fieldset className="text-sm border border-border rounded-md p-3"><legend className="font-semibold px-1">Include from your money profile (optional)</legend>
         {profile.homeArea && !isPostalArea(profile.homeArea) && <label className="flex items-center gap-2"><input type="checkbox" checked={ticks.homeArea} onChange={e=>setTicks(t=>({...t,homeArea:e.target.checked}))}/>Home area: {profile.homeArea}</label>}
         {profile.answers.householdSize && <label className="flex items-center gap-2"><input type="checkbox" checked={ticks.householdSize} onChange={e=>setTicks(t=>({...t,householdSize:e.target.checked}))}/>Household size: {profile.answers.householdSize}</label>}

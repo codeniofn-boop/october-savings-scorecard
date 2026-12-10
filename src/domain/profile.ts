@@ -1,6 +1,6 @@
 import { mergeTruncatedMerchants } from './merchant';
 import { z } from 'zod';
-import { fixedCategories, maskSensitive, money, type Category, type Currency, type Transaction } from './engine';
+import { fixedCategories, money, type Category, type Currency, type Transaction } from './engine';
 import type { NearbyPlace } from './location';
 import { storeName } from './narrative-grounding';
 import { afterPaydaySpending } from './payday';
