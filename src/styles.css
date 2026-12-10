@@ -64,3 +64,6 @@
 .transaction-table td:nth-child(5){grid-column:2;grid-row:1;text-align:right;white-space:nowrap;}
 .transaction-table .category-select{min-width:0;width:100%;max-width:230px;}
 }
+
+/* Keep the footer below the fold while a page loads, so it does not jump down when content arrives. */
+.main-content{min-height:100vh;min-height:100dvh;}

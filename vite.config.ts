@@ -15,4 +15,21 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            // React, sign-in (Supabase) and form checking (zod) get their own browser chunks so no
+            // single download is over 500 kB and they stay cached when app code changes.
+            output: { codeSplitting: { groups: [
+              { name: "supabase", test: /node_modules[\\/]@supabase[\\/]/ },
+              { name: "zod", test: /node_modules[\\/]zod[\\/]/ },
+              { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            ] } },
+          },
+        },
+      },
+    },
+  },
 });

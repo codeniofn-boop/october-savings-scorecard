@@ -15,6 +15,8 @@ export interface Commitment extends Change { startedMonth: string; sample?: bool
 export interface Mapping { date: string; description: string; amount: string; debit: string; credit: string; dateOrder: 'MDY' | 'DMY'; expensePositive: boolean; }
 export interface ParseResult { transactions: Transaction[]; headers: string[]; rows: Record<string, string>[]; mapping: Mapping; needsMapping: boolean; rejected: number; currency: Currency; }
 export const money = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(cents / 100);
+/** A single purchase, shown to the cent ($4.25); totals and averages use money() in whole dollars. */
+export const exactMoney = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
 import { maskSensitive } from './mask';
 import { cleanMerchant, displayMerchantName } from './merchant';
 export { maskSensitive };
@@ -23,18 +25,33 @@ const displayMerchant = (t: Transaction) => t.merchant ? displayMerchantName(t.m
 const rules: [RegExp, Category][] = [ [/shoppers/, 'health'], [/payroll|salary|direct deposit/, 'income'], [/\brent\b|mortgage/, 'housing'], [/whole foods|trader joe|grocery|market|aldi|kroger|loblaws|no frills|freshco|sobeys|food basics|real canadian superstore|\bmetro\b/, 'groceries'], [/doordash|uber eats|skip the dishes|restaurant|cafe|coffee|chipotle|sweetgreen|pizza|starbucks|tim hortons|\b(?:bbq|grill|kitchen|sushi|pho|ramen|bar|pub|diner|bistro|shawarma|burgers?|tacos?|bakery|korean|thai|indian)\b|\ba and w\b|harvey s|mary brown|popeyes|mcdonald|\bsubway\b|freshii/, 'dining'], [/convenien|\bvariety\b|\bmart\b|hasty market|mac s|circle k|lcbo|beer store/, 'groceries'], [/uber|lyft|\bshell\b|transit|\bgas\b|\bttc\b|presto|translink|compass|\besso\b|petro|husky|pioneer|ultramar/, 'transport'], [/netflix|spotify|hulu|adobe|icloud|amazon prime|crave|disney|\bgym\b|fitness/, 'subscriptions'], [/amazon|target|zara|nike|store|walmart|costco|dollarama|canadian tire/, 'shopping'], [/electric|water|internet|verizon|utility|rogers|bell mobility|bell canada|telus|fido|koodo|public mobile|virgin plus/, 'utilities'], [/pharmacy|doctor|dental|cvs|shoppers/, 'health'], [/cinema|theater|concert/, 'entertainment'], [/airline|hotel|airbnb/, 'travel'], [/overdraft|interest|late fee|bank fee|\bnsf\b|service charge/, 'fees'] ];
 export function categorize(description: string): Category { const merchant = normalizeMerchant(description); return rules.find(([r]) => r.test(merchant))?.[1] ?? 'other'; }
 export function excluded(description: string) { return /\btransfer\b|credit card payment|card autopay|payment thank you/i.test(description); }
+const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const fullMonthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 export function parseDate(input: string, order: 'MDY' | 'DMY' = 'MDY'): string | null {
   let year: number, month: number, day: number;
   const iso = input.trim().match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   const local = input.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+  // Month-name dates many banks export: "1 Sep 2026", "01-Sep-2026", "Sep 1, 2026", "September 1, 2026"; and "20260901".
+  const dayFirst = input.trim().match(/^(\d{1,2})[\s-]+([A-Za-z]{3,9})\.?[\s,-]+(\d{2,4})$/);
+  const monthFirst = input.trim().match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/);
+  const compact = input.trim().match(/^(\d{4})(\d{2})(\d{2})$/);
+  const monthNumber = (name: string) => { const i = monthNames.indexOf(name.slice(0, 3).toLowerCase()); return i < 0 || (name.length > 3 && !fullMonthNames[i]!.startsWith(name.toLowerCase().replace(/\.$/, ''))) ? NaN : i + 1; };
   if (iso) { year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]); }
   else if (local) { year = Number(local[3]); if (year < 100) year += 2000; month = Number(order === 'MDY' ? local[1] : local[2]); day = Number(order === 'MDY' ? local[2] : local[1]); }
+  else if (dayFirst) { day = Number(dayFirst[1]); month = monthNumber(dayFirst[2]!); year = Number(dayFirst[3]); if (year < 100) year += 2000; }
+  else if (monthFirst) { month = monthNumber(monthFirst[1]!); day = Number(monthFirst[2]); year = Number(monthFirst[3]); }
+  else if (compact) { year = Number(compact[1]); month = Number(compact[2]); day = Number(compact[3]); }
   else return null;
+  if (!Number.isFinite(month)) return null;
   const d = new Date(Date.UTC(year, month - 1, day));
   if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
   return d.toISOString().slice(0, 10);
 }
-export function parseAmount(value: string): number | null { const cleaned = value.trim().replace(/(?:CA|US|C)?\$/gi, '').replace(/[£€,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); if (!cleaned || !/^[+-]?\d+(\.\d{1,2})?$/.test(cleaned)) return null; return Math.round(Number(cleaned) * 100); }
+export function parseAmount(value: string): number | null {
+  // Bank suffixes: "12.34-" and "12.34 DR" are money out, "12.34 CR" is money in.
+  const suffix = value.trim().match(/^(.*?)\s*(-|DR|CR)$/i);
+  if (suffix && suffix[1] && !/^[+-]/.test(suffix[1].trim())) { const base = parseAmount(suffix[1]); return base === null ? null : suffix[2]!.toUpperCase() === 'CR' ? Math.abs(base) : -Math.abs(base); }
+  const cleaned = value.trim().replace(/(?:CA|US|C)?\$/gi, '').replace(/[£€,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); if (!cleaned || !/^[+-]?\d+(\.\d{1,2})?$/.test(cleaned)) return null; return Math.round(Number(cleaned) * 100); }
 export function fingerprint(t: Pick<Transaction, 'date' | 'merchant' | 'amount'> & { currency?: Currency }) { const base = `${t.date}|${t.merchant}|${t.amount}`; return t.currency === 'CAD' ? `CAD|${base}` : base; }
 export function deduplicate(existing: Transaction[], incoming: Transaction[]) { const found = new Set(existing.map(t => t.id)); return [...existing, ...incoming.filter(t => { if (found.has(t.id)) return false; found.add(t.id); return true; })]; }
 export function parseCSV(text: string, custom?: Mapping, sample = false, currency: Currency = 'USD'): ParseResult {

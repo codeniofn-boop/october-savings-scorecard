@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Crosshair, MapPin, Pencil, Trash2, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { money } from '@/domain/engine';
+import { exactMoney, money } from '@/domain/engine';
 import { detectAreas, detectHabits, emptyProfile, habitSummary, postalPrefix, roundCoordinates, transportOptions, type MoneyProfile, type ProfileAnswers } from '@/domain/profile';
 import { areaFromCoordinatesFn } from '@/lib/location.functions';
 import { PageHeader, EmptyState } from './shell';
@@ -104,7 +104,7 @@ export function ProfilePage() {
       </section>
     </>}
     <section className="settings-section" aria-label="Habits"><h2>Habits we noticed</h2><p className="text-xs text-muted-foreground mb-3">Spending patterns only. We never guess health, religion, sexuality, politics or other personal traits, and skip sensitive merchants entirely.</p>
-      {habits.length ? <ul className="space-y-3">{habits.map(h => <li key={h.id}><details><summary className="cursor-pointer"><strong>{h.title}</strong> — {h.detail}</summary><ul className="text-xs mt-2 space-y-1 pl-4">{rows.filter(t => h.transactionIds.includes(t.id)).slice(0, 30).map(t => <li key={t.id}>{t.date} · {t.description} · {money(t.amount, w.currency)}</li>)}</ul></details></li>)}</ul> : <p className="text-sm">No clear habits yet.</p>}
+      {habits.length ? <ul className="space-y-3">{habits.map(h => <li key={h.id}><details><summary className="cursor-pointer"><strong>{h.title}</strong> — {h.detail}</summary><ul className="text-xs mt-2 space-y-1 pl-4">{rows.filter(t => h.transactionIds.includes(t.id)).slice(0, 30).map(t => <li key={t.id}>{t.date} · {t.description} · {exactMoney(t.amount, w.currency)}</li>)}</ul></details></li>)}</ul> : <p className="text-sm">No clear habits yet.</p>}
     </section>
     {editing && <div className="flex gap-3"><Button disabled={w.saving} onClick={() => void save()}>Save profile summary</Button>{saved && <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>}</div>}
   </>;

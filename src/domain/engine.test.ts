@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { displayMerchantName } from './merchant';
-import { parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
+import { money, exactMoney, parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
 const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true).transactions;
 const base=[...sample(7),...sample(8),...sample(9)];
 const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000,currency:'USD'};
@@ -126,4 +126,17 @@ describe('Merchant display names',()=>{
     expect(normalizeMerchant('7-ELEVEN STORE 3345 VANCOUVER BC')).toBe('7 eleven');
     expect(normalizeMerchant('DD *DOORDASH PIZZAPIZZ')).toBe('doordash');
   });
+});
+
+describe('Money formats',()=>{
+  it('shows totals in whole dollars and single purchases to the cent',()=>{
+    expect(money(123456,'USD')).toBe('$1,235');
+    expect(exactMoney(425,'CAD')).toBe('$4.25');
+    expect(exactMoney(-12345678,'USD')).toBe('-$123,456.78');
+  });
+});
+
+describe('More bank date and amount formats',()=>{
+  it.each([['1 Sep 2026','2026-09-01'],['01-Sep-2026','2026-09-01'],['Sep 1, 2026','2026-09-01'],['September 1, 2026','2026-09-01'],['Sept. 30, 2026','2026-09-30'],['20260901','2026-09-01'],['31 Feb 2026',null],['1 Foo 2026',null],['Septembre 1, 2026',null]])('%s → %s',(input,date)=>{ expect(parseDate(input)).toBe(date); });
+  it.each([['12.34-',-1234],['12.34 DR',-1234],['12.34 CR',1234],['1,234.56 CR',123456],['-1,234.56',-123456],['abc-',null]])('%s → %s',(input,cents)=>{ expect(parseAmount(input)).toBe(cents); });
 });
