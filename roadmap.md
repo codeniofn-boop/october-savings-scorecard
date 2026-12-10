@@ -20,3 +20,6 @@
 - [x] Consolidate nearby searches into one unioned Overpass query with retry/fallback, accurate failure/privacy copy, and 24-hour location caching.
 
 - [x] Lighten nearby searches to the selected type, cache each location/type for 24 hours, allow 40 seconds, and verify loading/retry labels and tests.
+
+- [ ] Add opt-in quarterly writing with an exact data preview, strict grounded output, and silent template fallback.
+- [ ] Save the latest report per account/quarter/currency and verify rewriting, reload, privacy, and tests.
