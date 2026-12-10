@@ -1,0 +1,10 @@
+// The chart library is large, so these drawings load separately from the page around them.
+import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+
+export const chartColors = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)'];
+
+export default function ChartCanvas(props: { kind: 'donut'; data: Array<{ name: string; value: number }>; money: (value: number) => string } | { kind: 'bars'; data: Array<{ name: string; saved: number }>; money: (value: number) => string }) {
+  const { money } = props;
+  if (props.kind === 'donut') return <ResponsiveContainer width="100%" height="100%"><PieChart><Pie rootTabIndex={-1} isAnimationActive={false} data={props.data} dataKey="value" innerRadius="72%" outerRadius="92%" paddingAngle={2} stroke="none" startAngle={90} endAngle={-270}>{props.data.map((d, i) => <Cell key={d.name} fill={chartColors[i % chartColors.length]} />)}</Pie><Tooltip content={({ active, payload }) => active && payload?.[0] ? <div className="chart-tooltip">{payload[0].name}: {money(Number(payload[0].value))}</div> : null} /></PieChart></ResponsiveContainer>;
+  return <ResponsiveContainer width="100%" height="100%"><BarChart data={props.data} margin={{ top: 15, right: 4, left: -16, bottom: 0 }} barSize={34}><CartesianGrid strokeDasharray="3 4" vertical={false} stroke="var(--border)" /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} dy={8} /><YAxis axisLine={false} tickLine={false} tickFormatter={v => `$${v / 100}`} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} /><Tooltip cursor={{ fill: 'var(--muted)' }} content={({ active, payload, label }) => active ? <div className="chart-tooltip"><strong>{label}</strong>{payload?.map(p => <div key={p.dataKey?.toString()}>{p.name}: {money(Number(p.value))}</div>)}</div> : null} /><Bar isAnimationActive={false} dataKey="saved" name="Saved" fill="var(--primary)" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>;
+}

@@ -48,23 +48,32 @@ export function LocationPanel({ transactions, currency, onPlaces, onCity, homeAr
   function publishResults(origin: Coordinates) {
     onPlaces([...results.current.entries()].filter(([key, value]) => key.startsWith(locationKey(origin)) && value.expiresAt > Date.now()).flatMap(([, value]) => value.places));
   }
-  async function search(origin: Coordinates, selectedKind: PlaceKind) {
-    setError(''); setPlaces([]); setSearched(false);
+  // Each search gets a number; a cancelled or replaced search ignores its late answer.
+  const runId = useRef(0);
+  const [stage, setStage] = useState<'locating' | 'searching' | null>(null);
+  const [cancelled, setCancelled] = useState(false);
+  function cancel() {
+    runId.current += 1;
+    setBusy(false); setStage(null); setCancelled(true);
+  }
+  async function search(origin: Coordinates, selectedKind: PlaceKind, id = ++runId.current) {
+    setError(''); setPlaces([]); setSearched(false); setCancelled(false);
     const key = `${locationKey(origin)}${selectedKind}`;
     const cached = results.current.get(key);
     if (cached && cached.expiresAt > Date.now()) {
       setPlaces(cached.places); setSearched(true); publishResults(origin); setBusy(false);
       return;
     }
-    setBusy(true);
+    setBusy(true); setStage('searching');
     try {
       const result = await nearby({ data: { lat: origin.lat, lon: origin.lon, kind: selectedKind } });
+      if (id !== runId.current) return;
       if (result.error) { setError(loadFailure(selectedKind)); return; }
       results.current.set(key, { expiresAt: Date.now() + 24 * 60 * 60 * 1000, places: result.places });
       setPlaces(result.places); setSearched(true); publishResults(origin);
     } catch {
-      setError(loadFailure(selectedKind));
-    } finally { setBusy(false); }
+      if (id === runId.current) setError(loadFailure(selectedKind));
+    } finally { if (id === runId.current) { setBusy(false); setStage(null); } }
   }
   const autoSearched = useRef<string | null>(null);
   useEffect(() => {
@@ -84,16 +93,18 @@ export function LocationPanel({ transactions, currency, onPlaces, onCity, homeAr
       await search(location, kind);
       return;
     }
-    setBusy(true); setError(''); setPlaces([]); setSearched(false); setLocation(null); onPlaces(null); onCity?.(null);
+    const id = ++runId.current;
+    setBusy(true); setStage('locating'); setCancelled(false); setError(''); setPlaces([]); setSearched(false); setLocation(null); onPlaces(null); onCity?.(null);
     try {
       const response = await locate({ data: { query: text, country: chosen } });
-      if (!response.location) { setError(response.error ?? 'Location could not be found.'); return; }
+      if (id !== runId.current) return;
+      if (!response.location) { setError(response.error ?? "We couldn't find that place. Check the spelling or try a postal code."); return; }
       const found = { ...response.location, query: text.trim(), country: chosen };
       setLocation(found); onCity?.(response.location.city ?? null);
-      await search(found, kind);
+      await search(found, kind, id);
     } catch {
-      setError('OpenStreetMap location lookup could not be completed. Try again later.');
-    } finally { setBusy(false); }
+      if (id === runId.current) setError("We couldn't reach the map service. Check your connection and try again.");
+    } finally { if (id === runId.current) { setBusy(false); setStage(null); } }
   }
   function selectKind(value: string) {
     if (!(value in kinds) || (noCar && value === 'gas')) return;
@@ -107,7 +118,8 @@ export function LocationPanel({ transactions, currency, onPlaces, onCity, homeAr
     {homeArea && <p className="text-xs text-muted-foreground mb-3">Using your confirmed home area from your money profile: <strong>{homeArea}</strong></p>}{hint && !homeArea && <div className="city-hint"><span>Looks like you shop around <strong>{hint.city}</strong> · found in {hint.matches} purchases</span><Button variant="outline" size="sm" disabled={busy} onClick={() => setQuery(hint.city)}>Use this city</Button></div>}
     <form onSubmit={submit} className="location-form"><label>City or postal code<input aria-label="City or postal code" value={query} onChange={e => setQuery(e.target.value)} maxLength={80} minLength={2} required placeholder="Optional" disabled={busy} /></label><label>Country<select aria-label="Location country" value={country} onChange={e => setCountry(e.target.value === 'ca' ? 'ca' : 'us')} disabled={busy}><option value="ca">Canada</option><option value="us">United States</option></select></label><Button type="submit" disabled={busy}><Search />{busy ? 'Searching…' : 'Find nearby places'}</Button></form>
     <label className="location-kind">Place type<select aria-label="Nearby place type" value={kind} onChange={e => selectKind(e.target.value)} disabled={busy}>{kindOptions.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
-    {busy && <p role="status" className="text-xs text-muted-foreground my-4">Searching nearby {kinds[kind].toLowerCase()} — this can take up to 30 seconds</p>}
+    {busy && <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground my-4"><span>{stage === 'locating' ? 'Step 1 of 2: finding your area…' : `Step 2 of 2: searching nearby ${kinds[kind].toLowerCase()}… this can take up to 30 seconds`}</span><Button type="button" variant="outline" size="sm" onClick={cancel}>Cancel</Button></div>}
+    {cancelled && !busy && <p role="status" className="text-sm text-muted-foreground my-4">Search cancelled. Change the place or type and search again.</p>}
     {error && <p className="warning-banner" role="alert">{error}</p>}
     {location && <p className="location-label">{location.label} · {kind === 'gas' ? 'Gas stations within 5 km' : `${kinds[kind]} within 3 km`} of this area</p>}
     {location && !error && !busy && searched && <><p className="location-price-note">“Usually cheaper” marks well-known lower-price chains. Check current prices before you switch.</p><NearbyList places={filtered} currency={currency} />{!filtered.length && <p className="text-xs text-muted-foreground my-4">No {kinds[kind].toLowerCase()} found nearby. Try another city or postal code.</p>}<p className="location-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · Map entries may be incomplete or outdated. Check opening hours and current prices.</p></>}

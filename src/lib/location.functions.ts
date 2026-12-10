@@ -4,7 +4,7 @@ import { searchNearbyPlaces } from '@/lib/overpass';
 import { areaFromAddress } from '@/domain/location';
 
 export const findLocationFn = createServerFn({ method: 'POST' })
-  .inputValidator(z.object({ query: z.string().trim().min(2).max(80), country: z.enum(['ca', 'us']) }))
+  .validator(z.object({ query: z.string().trim().min(2).max(80), country: z.enum(['ca', 'us']) }))
   .handler(async ({ data }) => {
     // Only the explicitly submitted city/postal code goes to OSM, never statements.
     const params = new URLSearchParams({ q: data.query, countrycodes: data.country, format: 'jsonv2', limit: '1', addressdetails: '1' });
@@ -25,12 +25,12 @@ export const findLocationFn = createServerFn({ method: 'POST' })
   });
 
 export const nearbyPlacesFn = createServerFn({ method: 'POST' })
-  .inputValidator(z.object({ lat: z.number().min(-85).max(85), lon: z.number().min(-180).max(180), kind: z.enum(['groceries', 'gas', 'gym', 'coffee', 'pharmacy']) }))
+  .validator(z.object({ lat: z.number().min(-85).max(85), lon: z.number().min(-180).max(180), kind: z.enum(['groceries', 'gas', 'gym', 'coffee', 'pharmacy']) }))
   .handler(async ({ data }) => searchNearbyPlaces(data, data.kind));
 
 // "Use my current location": the rounded (~1 km) point becomes a town name such as "Toronto, ON". Only the rounded point is sent to OpenStreetMap.
 export const areaFromCoordinatesFn = createServerFn({ method: 'POST' })
-  .inputValidator(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
+  .validator(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
   .handler(async ({ data }) => {
     const lat = Math.round(data.lat * 100) / 100, lon = Math.round(data.lon * 100) / 100;
     const params = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', zoom: '10', addressdetails: '1' });

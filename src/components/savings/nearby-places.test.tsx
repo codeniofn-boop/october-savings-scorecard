@@ -62,8 +62,24 @@ describe('Location country selection', () => {
     fireEvent.change(screen.getByLabelText('Nearby place type'), { target: { value: 'gas' } });
     fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Searching nearby gas stations — this can take up to 30 seconds');
+    expect(await screen.findByText(/Step 2 of 2: searching nearby gas stations/)).toBeInTheDocument();
     expect(screen.getByLabelText('Nearby place type')).toBeDisabled();
+  });
+
+  it('lets a slow search be cancelled and ignores its late answer', async () => {
+    locate.mockResolvedValue({ location: { lat: 43.6532, lon: -79.3832, label: 'Toronto, Ontario' }, error: null });
+    let answer: (value: unknown) => void = () => {};
+    nearby.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    const onPlaces = vi.fn();
+    render(<LocationPanel transactions={[]} currency="CAD" onPlaces={onPlaces} />);
+    fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText(/Search cancelled/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nearby place type')).not.toBeDisabled();
+    answer({ places: [{ id: 'n1', name: 'Late Grocer', kind: 'groceries', lat: 43.65, lon: -79.38, distanceKm: 0.4, usuallyCheaper: false, url: 'https://www.openstreetmap.org/node/1' }], error: null });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(screen.queryByText('Late Grocer')).toBeNull();
   });
 
 });

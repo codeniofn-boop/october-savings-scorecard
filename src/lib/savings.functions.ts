@@ -194,7 +194,7 @@ function readProfile(row: { home_area: string | null; second_area: string | null
 // Only the validated profile summary is saved; raw statements never reach this table.
 export const saveProfileFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(moneyProfileSchema)
+  .validator(moneyProfileSchema)
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from('money_profiles').upsert({
       user_id: context.userId, home_area: data.homeArea, second_area: data.secondArea,
@@ -218,7 +218,7 @@ export const loadWorkspaceFn = createServerFn({ method: 'GET' })
 
 export const saveTransactionsFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ transactions: z.array(transactionSchema).min(1).max(5000), sourceFormat: z.enum(['csv', 'pdf', 'sample']) }))
+  .validator(z.object({ transactions: z.array(transactionSchema).min(1).max(5000), sourceFormat: z.enum(['csv', 'pdf', 'sample']) }))
   .handler(async ({ data, context }) => {
     const dates = data.transactions.map(t => t.date).sort();
     const { error: importError } = await context.supabase.from('imports').insert({
@@ -247,12 +247,12 @@ export const saveTransactionsFn = createServerFn({ method: 'POST' })
 
 export const saveGoalFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(goalSchema)
+  .validator(goalSchema)
   .handler(async ({ data, context }) => ({ id: await ensureGoal(context.supabase, context.userId, data) }));
 
 export const saveMerchantRuleFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ merchant: z.string().min(1).max(250), category: categorySchema }))
+  .validator(z.object({ merchant: z.string().min(1).max(250), category: categorySchema }))
   .handler(async ({ data, context }) => {
     const { error: ruleError } = await context.supabase.from('merchant_rules').upsert({
       user_id: context.userId,
@@ -268,7 +268,7 @@ export const saveMerchantRuleFn = createServerFn({ method: 'POST' })
 
 export const saveSuggestionReviewFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ quarterStart: dateSchema, currency: currencySchema, review: reviewSchema }))
+  .validator(z.object({ quarterStart: dateSchema, currency: currencySchema, review: reviewSchema }))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from('suggestion_reviews').upsert({
       user_id: context.userId,
@@ -285,7 +285,7 @@ export const saveSuggestionReviewFn = createServerFn({ method: 'POST' })
 
 export const setCommitmentFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ commitment: commitmentSchema, selected: z.boolean(), goal: goalSchema }))
+  .validator(z.object({ commitment: commitmentSchema, selected: z.boolean(), goal: goalSchema }))
   .handler(async ({ data, context }) => {
     const goalId = await ensureGoal(context.supabase, context.userId, data.goal);
     if (!data.selected) {
@@ -321,7 +321,7 @@ export const setCommitmentFn = createServerFn({ method: 'POST' })
 
 export const saveScorecardFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(scorecardSchema)
+  .validator(scorecardSchema)
   .handler(async ({ data, context }) => {
     const goalId = await ensureGoal(context.supabase, context.userId, data.goal);
     const { error } = await context.supabase.from('scorecards').upsert({
@@ -371,7 +371,7 @@ export const clearWorkspaceFn = createServerFn({ method: 'POST' })
 
 export const deleteAccountFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ confirmation: z.literal('DELETE') }))
+  .validator(z.object({ confirmation: z.literal('DELETE') }))
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     // Identity comes exclusively from the verified bearer, never client input.

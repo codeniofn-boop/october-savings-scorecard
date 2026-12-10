@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category, type Currency } from '@/domain/engine';
@@ -334,15 +334,18 @@ export function useWorkspace() {
 
 export function useReport() {
   const { transactions, goal, reviews, profile } = useWorkspace();
-  const quarter = quarterForTransactions(transactions, goal.currency);
-  const activeReviews = reviews.filter(review => review.currency === goal.currency && review.quarterStart === `${quarter.first}-01`);
-  const report = buildQuarterlyReport(transactions, goal, activeReviews);
-  return profile ? { ...report, suggestions: filterSuggestions(report.suggestions, profile.answers) } : report;
+  // Building the quarter is the heaviest work on most pages; only redo it when its inputs change.
+  return useMemo(() => {
+    const quarter = quarterForTransactions(transactions, goal.currency);
+    const activeReviews = reviews.filter(review => review.currency === goal.currency && review.quarterStart === `${quarter.first}-01`);
+    const report = buildQuarterlyReport(transactions, goal, activeReviews);
+    return profile ? { ...report, suggestions: filterSuggestions(report.suggestions, profile.answers) } : report;
+  }, [transactions, goal, reviews, profile]);
 }
 
 export function useLegacyReport() {
   const { transactions, goal } = useWorkspace();
-  return buildReport(transactions, goal);
+  return useMemo(() => buildReport(transactions, goal), [transactions, goal]);
 }
 
 export function nextCommitmentMonth(lastQuarterMonth: string) {

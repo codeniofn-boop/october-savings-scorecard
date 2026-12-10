@@ -13,14 +13,14 @@ function readSaved(value: { input_data:unknown; report:unknown; source:string; u
   return { input:input.data, report, source:value.source, updatedAt:value.updated_at, saved:true, fallbackReason:value.fallback_reason ?? null };
 }
 export const loadNarrativeFn = createServerFn({ method:'POST' })
-  .middleware([requireSupabaseAuth]).inputValidator(keySchema)
+  .middleware([requireSupabaseAuth]).validator(keySchema)
   .handler(async ({ data,context }): Promise<SavedNarrative|null> => {
     const { data:row } = await context.supabase.from('quarterly_narratives').select('input_data,report,source,updated_at,fallback_reason').eq('user_id',context.userId).eq('quarter_start',data.quarterStart).eq('currency',data.currency).maybeSingle();
     return row ? readSaved(row) : null;
   });
 export const writeNarrativeFn = createServerFn({ method:'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ input:narrativeInputSchema, consent:z.literal(true), rewrite:z.boolean() }).strict())
+  .validator(z.object({ input:narrativeInputSchema, consent:z.literal(true), rewrite:z.boolean() }).strict())
   .handler(async ({ data,context }): Promise<SavedNarrative> => {
     const input = data.input, quarterStart = `${input.quarter.first}-01`;
     if (!data.rewrite) {
