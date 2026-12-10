@@ -113,3 +113,33 @@ describe('AI profile sharing', () => {
     expect(JSON.stringify(withProfileShare(base, { homeArea: 'Etobicoke, ON', householdSize: 2, transport: 'car' }))).not.toMatch(/lat|lon|postal/);
   });
 });
+
+describe('Money profile fixes', () => {
+  it('keeps two-word cities like North York, East York and St Catharines', () => {
+    expect(parseDescriptor('PIZZA PIZZA 123 NORTH YORK ON')?.area).toBe('North York, ON');
+    expect(parseDescriptor('NO FRILLS 455 EAST YORK ON')?.area).toBe('East York, ON');
+    expect(parseDescriptor('SHELL 22 ST CATHARINES ON')?.area).toBe('St Catharines, ON');
+    expect(parseDescriptor('METRO 88 PORT HOPE ON')?.area).toBe('Port Hope, ON');
+  });
+
+  it('treats a postal-prefix-only area as a postal code for the AI', async () => {
+    const { isPostalArea } = await import('./profile');
+    const { withProfileShare, narrativeInputSchema } = await import('./narrative');
+    expect(isPostalArea('M9B area, ON')).toBe(true);
+    expect(isPostalArea('981 area')).toBe(true);
+    expect(isPostalArea('North York, ON')).toBe(false);
+    const base = narrativeInputSchema.parse({ quarter: { first: '2026-07', last: '2026-09', currency: 'CAD' }, categoryTotals: [{ category: 'groceries', totalCents: 100, monthlyAverageCents: 33 }], merchantTotals: [], suggestions: [], spendingFlags: [], city: null, nearbyPlaces: [] });
+    expect(narrativeInputSchema.safeParse({ ...base, profile: { homeArea: 'M9B area, ON', householdSize: null, transport: null } }).success).toBe(false);
+    expect(withProfileShare(base, { homeArea: '981 area', householdSize: 2, transport: null }).profile?.homeArea).toBeNull();
+  });
+
+  it('flags Netflix price rise, Spotify duplicate and after-payday spending in the sample', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { parseCSV } = await import('./engine');
+    const rows = [7, 8, 9].flatMap(m => parseCSV(readFileSync(`public/samples/2026-${m}-signed.csv`, 'utf8'), undefined, true, 'CAD').transactions);
+    const habits = detectHabits(rows, 'CAD').map(h => h.title);
+    expect(habits).toContain('Price went up: Netflix');
+    expect(habits).toContain('Possible duplicate charge: Spotify');
+    expect(habits).toContain('Spending picks up right after payday');
+  });
+});

@@ -1,3 +1,4 @@
+import { afterPaydaySpending } from './payday';
 import {
   addMonths,
   buildReport,
@@ -388,25 +389,8 @@ function buildFindings(rows: Transaction[], groups: SpendingGroup[], quarter: Qu
     }
   }
 
-  const paydays = rows.filter(t => t.amount > 0).map(t => t.date);
-  const windowDays = new Set<string>();
-  for (const payday of paydays) {
-    for (let offset = 0; offset < 5; offset++) {
-      const date = new Date(`${payday}T00:00:00Z`);
-      date.setUTCDate(date.getUTCDate() + offset);
-      const key = date.toISOString().slice(0, 10);
-      if (key.slice(0, 7) >= quarter.first && key.slice(0, 7) <= quarter.last) windowDays.add(key);
-    }
-  }
-  if (windowDays.size) {
-    const spending = rows.filter(t => t.amount < 0);
-    const total = spending.reduce((sum, t) => sum - t.amount, 0);
-    const windowSpending = spending.filter(t => windowDays.has(t.date)).reduce((sum, t) => sum - t.amount, 0);
-    const days = Math.round((Date.parse(`${addMonths(quarter.last, 1)}`) - Date.parse(`${quarter.first}-01`)) / 86400000);
-    const expected = Math.round(total * windowDays.size / days);
-    const excess = Math.max(0, windowSpending - expected);
-    if (excess > 0) findings.push(finding('after-payday-spike', 'after-payday-spike', 'Spending rises after payday', `${money(windowSpending, quarter.currency)} was spent in the first five days after deposits. The monthly cost shown is the amount above an even daily pace.`, Math.round(excess / 3)));
-  }
+  const payday = afterPaydaySpending(rows, quarter.first, quarter.last);
+  if (payday && payday.excess > 0) findings.push(finding('after-payday-spike', 'after-payday-spike', 'Spending rises after payday', `${money(payday.windowSpending, quarter.currency)} was spent in the first five days after deposits. The monthly cost shown is the amount above an even daily pace.`, Math.round(payday.excess / 3)));
   return findings.sort((a, b) => b.monthlyCost - a.monthlyCost || a.id.localeCompare(b.id));
 }
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { fixedCategories, maskSensitive, money, type Category, type Currency, type Transaction } from './engine';
 import type { NearbyPlace } from './location';
 import { storeName } from './narrative-grounding';
+import { afterPaydaySpending } from './payday';
 
 // Everything here runs on the device from statement rows; only the summary types below may be saved.
 export type Confidence = 'high' | 'medium' | 'low';
@@ -15,9 +16,11 @@ const provinces = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', '
 const states = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'];
 const fsaProvince: Record<string, string> = { A: 'NL', B: 'NS', C: 'PE', E: 'NB', G: 'QC', H: 'QC', J: 'QC', K: 'ON', L: 'ON', M: 'ON', N: 'ON', P: 'ON', R: 'MB', S: 'SK', T: 'AB', V: 'BC', X: 'NT', Y: 'YT' };
 // Multi-word and city-only descriptors need a known name; single words before a region code do not.
-const knownCities = ['Quebec City', 'Niagara Falls', 'St Catharines', 'St Johns', 'Thunder Bay', 'Red Deer', 'Prince George', 'North Vancouver', 'West Vancouver', 'Richmond Hill', 'New York', 'Los Angeles', 'San Francisco', 'San Diego', 'San Jose', 'Las Vegas', 'Salt Lake City', 'Kansas City', 'New Orleans',
+const knownCities = ['Quebec City', 'Niagara Falls', 'St Catharines', 'St Johns', 'Thunder Bay', 'Red Deer', 'Prince George', 'North Vancouver', 'West Vancouver', 'Richmond Hill', 'North York', 'East York', 'Ajax', 'Pickering', 'Whitby', 'Milton', 'Newmarket', 'Aurora', 'Stoney Creek', 'New York', 'Los Angeles', 'San Francisco', 'San Diego', 'San Jose', 'Las Vegas', 'Salt Lake City', 'Kansas City', 'New Orleans',
   'Toronto', 'Etobicoke', 'Scarborough', 'Oakville', 'Burlington', 'Ottawa', 'Montreal', 'Laval', 'Vancouver', 'Calgary', 'Edmonton', 'Winnipeg', 'Halifax', 'Victoria', 'Saskatoon', 'Regina', 'Hamilton', 'Mississauga', 'Brampton', 'Markham', 'Vaughan', 'Kitchener', 'Waterloo', 'Guelph', 'London', 'Windsor', 'Kelowna', 'Surrey', 'Burnaby', 'Richmond', 'Gatineau', 'Kingston', 'Barrie', 'Oshawa',
   'Seattle', 'Chicago', 'Boston', 'Portland', 'Austin', 'Denver', 'Miami', 'Houston', 'Dallas', 'Phoenix', 'Atlanta', 'Philadelphia', 'Detroit', 'Minneapolis', 'Buffalo'];
+const cityPrefixes = new Set(['NORTH', 'SOUTH', 'EAST', 'WEST', 'NEW', 'PORT', 'FORT', 'MOUNT', 'ST', 'STE', 'LAKE']);
+export const isPostalArea = (area: string) => /^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(area.trim());
 const noiseWords = /\b(?:POS|PURCHASE|DEBIT|CREDIT|VISA|MC|MASTERCARD|INTERAC|CONTACTLESS|TAP|CHIP|APPLE PAY|GOOGLE PAY|RETAIL|PRE-?AUTH|RECURRING|IDP|FPOS|OPOS|CARD)\b/g;
 const genericWords = new Set(['STORE', 'GAS', 'MARKET', 'BAR', 'CAFE', 'FOODS', 'FOOD', 'INC', 'LTD', 'CO', 'THE', 'AND', 'STATION', 'PHARMACY', 'SUPERMARKET']);
 const onlinePattern = /www\.|\.com\b|\.ca\b|\.net\b|https?:|\bonline\b|\bamazon\b|\bamzn\b|\bnetflix\b|\bspotify\b|\bpaypal\b|\bgoogle\b|\bapple\b|\buber ?eats\b|\bdoordash\b|\bskip ?the ?dishes\b|\baudible\b|\bdisney\b|\bsteam\b|\bpatreon\b|\bshopify\b|\b\d{3}[-. ]?\d{3}[-. ]?\d{4}\b/i;
@@ -55,9 +58,14 @@ export function parseDescriptor(description: string): ParsedLocation | null {
   const joined = ` ${tokens.join(' ')} `;
   const known = knownCities.filter(city => joined.endsWith(` ${city.toUpperCase()} `)).sort((a, b) => b.length - a.length)[0];
   let city: string | null = known ?? null;
+  // "PIZZA PIZZA 123 NORTH YORK ON": keep a directional/descriptive first word with the city.
+  if (known && !known.includes(' ') && region && tokens.length >= 3 && cityPrefixes.has(tokens.at(-2) ?? '')) city = `${tokens.at(-2)} ${known}`;
   if (!city && region && tokens.length >= 2) {
     const word = tokens.at(-1) ?? '';
-    if (/^[A-Z][A-Z'-]{2,}$/.test(word) && !genericWords.has(word)) city = word;
+    if (/^[A-Z][A-Z'-]{2,}$/.test(word) && !genericWords.has(word)) {
+      const before = tokens.at(-2) ?? '';
+      city = tokens.length >= 3 && cityPrefixes.has(before) ? `${before} ${word}` : word;
+    }
   }
   if (!region && postalPrefix && postalCountry === 'ca') region = fsaProvince[postalPrefix[0] ?? ''] ?? null;
   if (!city && !postalPrefix) return null;
@@ -114,7 +122,7 @@ export function detectAreas(transactions: Transaction[]): AreaDetection {
 export const roundCoordinates = (lat: number, lon: number) => ({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 });
 
 // Habits: fixed finding kinds only. Health, religious, political, sexuality-related and other sensitive merchants are never examined.
-export const habitKinds = ['pay-schedule', 'fixed-vs-flexible', 'recurring-charge', 'price-increase', 'after-payday', 'late-night', 'weekend', 'repeat-merchant', 'fees'] as const;
+export const habitKinds = ['pay-schedule', 'fixed-vs-flexible', 'recurring-charge', 'price-increase', 'duplicate-charge', 'after-payday', 'late-night', 'weekend', 'repeat-merchant', 'fees'] as const;
 export type HabitKind = typeof habitKinds[number];
 export interface Habit { id: string; kind: HabitKind; title: string; detail: string; transactionIds: string[] }
 export const sensitivePattern = /church|mosque|synagogue|temple|parish|diocese|ministr|gurdwara|mandir|clinic|hospital|medical|doctor|dental|dentist|physio|therap|counsel|psych|fertility|pharma|drug ?mart|rexall|walgreens|\bcvs\b|planned parenthood|pride|lgbt|\bgay\b|queer|campaign|political|\bparty\b|liberal|conservative|\bndp\b|democrat|republican|union dues|cannabis|dispensary|rehab|\baa\b|weight ?watchers/i;
@@ -146,22 +154,28 @@ export function detectHabits(all: Transaction[], currency: Currency): Habit[] {
     const sorted = [...group].sort((a, b) => a.date.localeCompare(b.date));
     const months = new Set(sorted.map(t => t.date.slice(0, 7)));
     const amounts = sorted.map(t => -t.amount), mid = median(amounts);
-    const steady = months.size >= 3 && months.size >= sorted.length - 1 && Math.max(...amounts) - Math.min(...amounts) <= Math.max(mid * 0.2, 100);
+    const perMonth = new Map<string, Transaction[]>();
+    for (const t of sorted) perMonth.set(t.date.slice(0, 7), [...(perMonth.get(t.date.slice(0, 7)) ?? []), t]);
+    const doubled = [...perMonth.values()].filter(g => g.length === 2);
+    // One charge per month (a single doubled month is a possible duplicate), with all but the latest amount steady.
+    const monthly = [...perMonth.values()].map(g => g[0]!);
+    const monthlyAmounts = monthly.map(t => -t.amount);
+    const earlier = monthlyAmounts.slice(0, -1), earlyMid = median(earlier);
+    const steady = months.size >= 3 && doubled.length <= 1 && [...perMonth.values()].every(g => g.length <= 2)
+      && Math.max(...earlier) - Math.min(...earlier) <= Math.max(earlyMid * 0.05, 50);
     if (steady) {
-      habits.push({ id: `recurring-charge:${merchant}`, kind: 'recurring-charge', title: `Recurring charge: ${storeName(merchant)}`, detail: `About ${money(mid, currency)} across ${months.size} months.`, transactionIds: sorted.map(t => t.id) });
-      const first = amounts[0] ?? 0, last = amounts.at(-1) ?? 0;
-      if (last - first >= 50 && last > first * 1.01) habits.push({ id: `price-increase:${merchant}`, kind: 'price-increase', title: `Price went up: ${storeName(merchant)}`, detail: `From ${money(first, currency)} to ${money(last, currency)}.`, transactionIds: [sorted[0]?.id ?? '', sorted.at(-1)?.id ?? ''].filter(Boolean) });
+      const first = monthlyAmounts[0] ?? 0, last = monthlyAmounts.at(-1) ?? 0;
+      habits.push({ id: `recurring-charge:${merchant}`, kind: 'recurring-charge', title: `Recurring charge: ${storeName(merchant)}`, detail: `About ${money(earlyMid, currency)} a month across ${months.size} months.`, transactionIds: sorted.map(t => t.id) });
+      if (last - first >= 50 && last > first * 1.01) habits.push({ id: `price-increase:${merchant}`, kind: 'price-increase', title: `Price went up: ${storeName(merchant)}`, detail: `From ${money(first, currency)} to ${money(last, currency)}.`, transactionIds: [monthly[0]?.id ?? '', monthly.at(-1)?.id ?? ''].filter(Boolean) });
+      for (const pair of doubled) if (Math.abs(pair[0]!.amount - pair[1]!.amount) <= 50) habits.push({ id: `duplicate-charge:${merchant}:${pair[0]!.date.slice(0, 7)}`, kind: 'duplicate-charge', title: `Possible duplicate charge: ${storeName(merchant)}`, detail: `Charged twice in ${pair[0]!.date.slice(0, 7)} (${pair.map(t => t.date).join(' and ')}).`, transactionIds: pair.map(t => t.id) });
     } else if (sorted.length >= 6 && !fixedCategories.includes(sorted[0]?.category ?? 'other')) {
       habits.push({ id: `repeat-merchant:${merchant}`, kind: 'repeat-merchant', title: `Frequent stop: ${storeName(merchant)}`, detail: `${sorted.length} purchases totalling ${money(amounts.reduce((a, b) => a + b, 0), currency)}.`, transactionIds: sorted.map(t => t.id) });
     }
   }
-  if (payDates.length >= 2 && flexible.length) {
-    const near = flexible.filter(t => payDates.some(p => { const d = days(p, t.date); return d >= 0 && d <= 3; }));
-    const dates = flexible.map(t => t.date).sort();
-    const span = Math.max(1, days(dates[0] ?? '', dates.at(-1) ?? '') + 1);
-    const nearDays = Math.max(1, payDates.length * 4);
-    const nearRate = near.reduce((s, t) => s - t.amount, 0) / nearDays, overall = flexibleTotal / span;
-    if (near.length >= 3 && nearRate >= overall * 1.5) habits.push({ id: 'after-payday', kind: 'after-payday', title: 'Spending picks up right after payday', detail: `${near.length} flexible purchases within 3 days of a pay deposit.`, transactionIds: near.map(t => t.id) });
+  if (payDates.length >= 1 && spending.length) {
+    const monthsSeen = rows.map(t => t.date.slice(0, 7)).sort();
+    const payday = afterPaydaySpending(rows, monthsSeen[0] ?? '', monthsSeen.at(-1) ?? '');
+    if (payday && payday.excess > 0) habits.push({ id: 'after-payday', kind: 'after-payday', title: 'Spending picks up right after payday', detail: `${money(payday.windowSpending, currency)} was spent in the first five days after deposits, more than an even daily pace.`, transactionIds: payday.transactionIds });
   }
   const late = flexible.filter(t => { const m = t.description.match(/\b([01]?\d|2[0-3]):[0-5]\d\b/); const h = Number(m?.[1] ?? -1); return h >= 22 || (h >= 0 && h < 4 && m !== null); });
   if (late.length >= 3) habits.push({ id: 'late-night', kind: 'late-night', title: 'Late-night purchases', detail: `${late.length} purchases with a statement time between 10 pm and 4 am.`, transactionIds: late.map(t => t.id) });

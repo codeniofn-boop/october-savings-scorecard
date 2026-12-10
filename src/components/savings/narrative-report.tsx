@@ -1,3 +1,4 @@
+import { isPostalArea } from '@/domain/profile';
 import { Suspense, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,7 +37,7 @@ function NarrativeWriter({ input,signedIn,owner,profile }: { input:NarrativeInpu
   const displayText = (text: string) => formatNarrativeText(text,latest?.input ?? input);
   const { profile:_shared, ...savedBase } = latest?.input ?? input;
   const stale = latest && JSON.stringify(savedBase) !== JSON.stringify(input);
-  const shared = preview ? withProfileShare(preview, profile ? { homeArea: ticks.homeArea ? profile.homeArea : null, householdSize: ticks.householdSize ? profile.answers.householdSize ?? null : null, transport: ticks.transport ? profile.answers.transport ?? null : null } : null) : null;
+  const shared = preview ? withProfileShare(preview, profile ? { homeArea: ticks.homeArea && profile.homeArea && !isPostalArea(profile.homeArea) ? profile.homeArea : null, householdSize: ticks.householdSize ? profile.answers.householdSize ?? null : null, transport: ticks.transport ? profile.answers.transport ?? null : null } : null) : null;
   async function confirm() {
     if (!shared || busy || !signedIn) return;
     const approved = shared;
@@ -61,8 +62,8 @@ function NarrativeWriter({ input,signedIn,owner,profile }: { input:NarrativeInpu
     <details className="mt-5"><summary className="cursor-pointer font-semibold">Plan by category</summary><div className="grid gap-5 mt-4 sm:grid-cols-2">{rendered.sections.map(s=><section key={s.category} className="min-w-0"><h3 className="font-semibold mb-2">{categoryLabels[s.category]}</h3>{s.paragraphs.map((p,index)=><p key={index} className="text-sm leading-relaxed mb-2 break-words">{displayText(p)}</p>)}</section>)}</div></details>
     <p className="text-xs text-muted-foreground mt-4">Informational only, not financial advice. Choose alternatives without adding overlapping savings. Check current prices and extra driving costs.</p>
     <Dialog open={Boolean(preview)} onOpenChange={open=>{if(!open)setPreview(null);}}><DialogContent className="max-w-3xl max-h-[85dvh] overflow-y-auto"><DialogHeader><DialogTitle>Review before sending to AI</DialogTitle><DialogDescription>The report is written by an OpenAI model through Lovable’s AI gateway, using only the data below. No raw transactions, descriptions, account numbers, email, or postal code. AI writing may use workspace AI credits; the built-in report remains available.</DialogDescription></DialogHeader>
-      {profile && (profile.homeArea || profile.answers.householdSize || profile.answers.transport) && <fieldset className="text-sm border border-border rounded-md p-3"><legend className="font-semibold px-1">Include from your money profile (optional)</legend>
-        {profile.homeArea && <label className="flex items-center gap-2"><input type="checkbox" checked={ticks.homeArea} onChange={e=>setTicks(t=>({...t,homeArea:e.target.checked}))}/>Home area: {profile.homeArea}</label>}
+      {profile && ((profile.homeArea && !isPostalArea(profile.homeArea)) || profile.answers.householdSize || profile.answers.transport) && <fieldset className="text-sm border border-border rounded-md p-3"><legend className="font-semibold px-1">Include from your money profile (optional)</legend>
+        {profile.homeArea && !isPostalArea(profile.homeArea) && <label className="flex items-center gap-2"><input type="checkbox" checked={ticks.homeArea} onChange={e=>setTicks(t=>({...t,homeArea:e.target.checked}))}/>Home area: {profile.homeArea}</label>}
         {profile.answers.householdSize && <label className="flex items-center gap-2"><input type="checkbox" checked={ticks.householdSize} onChange={e=>setTicks(t=>({...t,householdSize:e.target.checked}))}/>Household size: {profile.answers.householdSize}</label>}
         {profile.answers.transport && <label className="flex items-center gap-2"><input type="checkbox" checked={ticks.transport} onChange={e=>setTicks(t=>({...t,transport:e.target.checked}))}/>How you get around</label>}
         <p className="text-xs text-muted-foreground mt-1">Your postal code, coordinates and current location are never sent.</p></fieldset>}

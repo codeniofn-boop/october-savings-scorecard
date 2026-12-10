@@ -15,7 +15,7 @@ export const narrativeInputSchema = z.object({
   suggestions: z.array(z.object({ id: z.string().regex(/^action-\d+$/), merchant: safeName, category, strategy: z.enum(['cancel','reduce','switch-store','switch-plan','negotiate','loyalty','avoid-fees','timing-bulk']), monthlyCents: cents, yearlyCents: cents, monthlyLowCents: cents, monthlyHighCents: cents, yearlyLowCents: cents, yearlyHighCents: cents, confidence: z.enum(['exact','published price','estimate range']), effort: z.enum(['Easy','Moderate','Hard']), rank: z.number().int().positive(), alternative: safeName.nullable() }).strict()).max(1000),
   spendingFlags: z.array(z.object({ type: z.enum(['price-increase','duplicate-subscription','after-payday-spike','frequent-small-purchases']), merchant: safeName.nullable(), category: category.nullable(), monthlyCents: cents, yearlyCents: cents }).strict()).max(1000),
   city: safeName.nullable(),
-  profile: z.object({ homeArea: safeName.nullable(), householdSize: z.number().int().min(1).max(12).nullable(), transport: z.enum(['car','transit-pass','both','neither']).nullable() }).strict().optional(),
+  profile: z.object({ homeArea: safeName.refine(v => !/^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(v.trim()), 'Postal areas are not allowed').nullable(), householdSize: z.number().int().min(1).max(12).nullable(), transport: z.enum(['car','transit-pass','both','neither']).nullable() }).strict().optional(),
   nearbyPlaces: z.array(z.object({ name: safeName, kind: z.enum(['gas','groceries','gym','coffee','pharmacy']), distanceKm: z.number().finite().nonnegative().max(5), usuallyCheaper: z.boolean(), priceStatus: z.literal('check current price') }).strict()).max(500),
 }).strict();
 export type NarrativeInput = z.infer<typeof narrativeInputSchema>;
@@ -26,7 +26,7 @@ export interface ProfileShare { homeArea: string | null; householdSize: number |
 export function withProfileShare(input: NarrativeInput, share: ProfileShare | null): NarrativeInput {
   const { profile: _old, ...rest } = input;
   if (!share || (!share.homeArea && !share.householdSize && !share.transport)) return narrativeInputSchema.parse(rest);
-  return narrativeInputSchema.parse({ ...rest, profile: { homeArea: share.homeArea && safeName.safeParse(share.homeArea).success ? share.homeArea : null, householdSize: share.householdSize, transport: share.transport } });
+  return narrativeInputSchema.parse({ ...rest, profile: { homeArea: share.homeArea && safeName.safeParse(share.homeArea).success && !/^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(share.homeArea.trim()) ? share.homeArea : null, householdSize: share.householdSize, transport: share.transport } });
 }
 export function narrativeInput(report: QuarterlyReport, city: string | null, places: NearbyPlace[]): NarrativeInput {
   const sensitiveMerchant = new Set(report.merchantGroups.filter(m=>m.transactions.some(t=>!safeName.safeParse(t.description).success)).map(m=>m.merchant));
