@@ -17,3 +17,4 @@
 
 - [x] Verify sample-only cleanup, cascading account deletion, Sign in breadcrumb, and CAD defaults.
 - [x] Fix Stage 2 location country independence, known-cheaper map labels and ordering, Overpass tag/radius queries, duplicate trip suggestions, and fee titles.
+- [x] Consolidate nearby searches into one unioned Overpass query with retry/fallback, accurate failure/privacy copy, and 24-hour location caching.

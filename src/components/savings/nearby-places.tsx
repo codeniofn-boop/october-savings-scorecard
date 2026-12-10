@@ -7,6 +7,7 @@ import { money, type Currency, type Transaction } from '@/domain/engine';
 import { findLocationFn, nearbyPlacesFn } from '@/lib/location.functions';
 
 const kinds: Record<PlaceKind, string> = { groceries: 'Grocery stores', gas: 'Gas stations', gym: 'Gyms', coffee: 'Coffee shops', pharmacy: 'Pharmacies' };
+const loadFailure = (kind: PlaceKind) => `Couldn't load ${kinds[kind].toLowerCase()} right now — try again`;
 
 function GasCost({ currency }: { currency: Currency }) {
   const [values, setValues] = useState({ current: '', alternative: '', litres: '', trips: '', extraKm: '', consumption: '' });
@@ -37,29 +38,38 @@ export function LocationPanel({ transactions, currency, onPlaces }: { transactio
   const [places, setPlaces] = useState<NearbyPlace[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [warning, setWarning] = useState('');
   const locate = useServerFn(findLocationFn);
   const nearby = useServerFn(nearbyPlacesFn);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setBusy(true); setError(''); setWarning(''); setPlaces([]); setLabel(''); onPlaces(null);
+    setBusy(true); setError(''); setPlaces([]); setLabel(''); onPlaces(null);
     try {
-      const response = await locate({ data: { query, country } });
+      let response;
+      try {
+        response = await locate({ data: { query, country } });
+      } catch {
+        setError('OpenStreetMap location lookup could not be completed. Try again later.');
+        return;
+      }
       if (!response.location) { setError(response.error ?? 'Location could not be found.'); return; }
       setLabel(response.location.label);
-      const result = await nearby({ data: { lat: response.location.lat, lon: response.location.lon } });
-      if (result.error) { setError(result.error); return; }
-      setPlaces(result.places); setWarning(result.warning ?? ''); onPlaces(result.places);
-    } catch { setError('OpenStreetMap lookup could not be completed. Try again later.'); }
-    finally { setBusy(false); }
+      let result;
+      try {
+        result = await nearby({ data: { lat: response.location.lat, lon: response.location.lon } });
+      } catch {
+        setError(loadFailure(kind));
+        return;
+      }
+      if (result.error) { setError(loadFailure(kind)); return; }
+      setPlaces(result.places); onPlaces(result.places);
+    } finally { setBusy(false); }
   }
   const filtered = places.filter(place => place.kind === kind).slice(0, 12);
-  return <section className="location-section" aria-label="Optional location"><div className="section-heading"><h2 className="flex items-center gap-2"><MapPin size={19} />Nearby alternatives</h2>{label && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setLabel(''); setPlaces([]); setQuery(''); setError(''); setWarning(''); onPlaces(null); }}><X />Remove location</Button>}</div>
-    <p className="text-xs text-muted-foreground mb-4">Optional. Only the city or postal code you submit is sent to OpenStreetMap; statements stay private. Location is not saved to your account.</p>
+  return <section className="location-section" aria-label="Optional location"><div className="section-heading"><h2 className="flex items-center gap-2"><MapPin size={19} />Nearby alternatives</h2>{label && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setLabel(''); setPlaces([]); setQuery(''); setError(''); onPlaces(null); }}><X />Remove location</Button>}</div>
+    <p className="text-xs text-muted-foreground mb-4">Optional. Your city or postal code goes to OpenStreetMap’s Nominatim; the resulting coordinates go to the Overpass server used (overpass-api.de first, maps.vk.com only as a backup). Statements stay private. Successful nearby results are cached for 24 hours; location is not saved to your account.</p>
     {hint && <div className="city-hint"><span>Possible usual city: <strong>{hint.city}</strong> · found in {hint.matches} purchases</span><Button variant="outline" size="sm" disabled={busy} onClick={() => setQuery(hint.city)}>Use this city</Button></div>}
     <form onSubmit={submit} className="location-form"><label>City or postal code<input aria-label="City or postal code" value={query} onChange={e => setQuery(e.target.value)} maxLength={80} minLength={2} required placeholder="Optional" disabled={busy} /></label><label>Country<select aria-label="Location country" value={country} onChange={e => setCountry(e.target.value === 'ca' ? 'ca' : 'us')} disabled={busy}><option value="ca">Canada</option><option value="us">United States</option></select></label><Button type="submit" disabled={busy}><Search />{busy ? 'Finding places…' : 'Find nearby places'}</Button></form>
     {error && <p className="warning-banner" role="alert">{error}</p>}
-    {warning && <p className="warning-banner" role="status">{warning}</p>}
-    {label && !error && !busy && <><p className="location-label">{label} · Stores within 3 km · Gas stations within 5 km of the map’s city/postal-code point</p><label className="location-kind">Place type<select aria-label="Nearby place type" value={kind} onChange={e => setKind(e.target.value as PlaceKind)}>{Object.entries(kinds).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label><p className="location-price-note">“Usually cheaper” is limited to known swap-table matches. Every place still needs a current-price check; no other place is claimed to be cheaper.</p><NearbyList places={filtered} currency={currency} />{!filtered.length && <p className="text-xs text-muted-foreground my-4">No {kinds[kind].toLowerCase()} with names and coordinates in this OpenStreetMap area. Try a more specific city or postal code; no places are invented.</p>}<p className="location-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · Map entries may be incomplete or outdated. Check opening hours and current prices.</p></>}
+    {label && !error && !busy && <><p className="location-label">{label} · Stores within 3 km · Gas stations within 5 km of the map’s city/postal-code point</p><label className="location-kind">Place type<select aria-label="Nearby place type" value={kind} onChange={e => setKind(e.target.value as PlaceKind)}>{Object.entries(kinds).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label><p className="location-price-note">“Usually cheaper” is limited to known swap-table matches. Every place still needs a current-price check; no other place is claimed to be cheaper.</p><NearbyList places={filtered} currency={currency} />{!filtered.length && <p className="text-xs text-muted-foreground my-4">OpenStreetMap returned no named {kinds[kind].toLowerCase()} for this search. Try another city or postal code; no places are invented.</p>}<p className="location-attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · Map entries may be incomplete or outdated. Check opening hours and current prices.</p></>}
   </section>;
 }

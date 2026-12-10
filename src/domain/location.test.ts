@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternativesFor, defaultLocationCountry, detectUsualCity, distanceKm, gasSavings, isUsuallyCheaper, overpassQueries, placesFromMap, type MapElement } from './location';
+import { alternativesFor, defaultLocationCountry, detectUsualCity, distanceKm, gasSavings, isUsuallyCheaper, overpassQuery, placesFromMap, type MapElement } from './location';
 
 describe('Optional location', () => {
   it('defaults to Canada independently of the report currency', () => {
@@ -51,15 +51,16 @@ describe('Optional location', () => {
     expect(places.map(place => place.name)).toEqual(['Four Kilometre Gas']);
   });
 
-  it('builds small Overpass queries with only required place tags and separate radii', () => {
-    const queries = overpassQueries({ lat: 43.6532, lon: -79.3832 });
-    expect(queries).toHaveLength(6);
-    expect(queries.filter(query => query.includes('around:3000,43.6532,-79.3832'))).toHaveLength(5);
-    expect(queries.filter(query => query.includes('around:5000,43.6532,-79.3832'))).toHaveLength(1);
-    expect(queries.some(query => query.includes('["amenity"="fuel"]["name"]'))).toBe(true);
-    expect(queries.some(query => query.includes('["shop"~"^(supermarket|grocery)$"]["name"]'))).toBe(true);
-    expect(queries.every(query => query.endsWith('out 60;'))).toBe(true);
-    expect(queries.every(query => !query.includes('bbox'))).toBe(true);
+  it('builds one unioned nwr Overpass query with center output and separate radii', () => {
+    const query = overpassQuery({ lat: 43.6532, lon: -79.3832 });
+    expect(query.match(/nwr\(around:/g)).toHaveLength(6);
+    expect(query.match(/around:3000,43\.6532,-79\.3832/g)).toHaveLength(5);
+    expect(query.match(/around:5000,43\.6532,-79\.3832/g)).toHaveLength(1);
+    expect(query).toContain('["amenity"="fuel"]["name"]');
+    expect(query).toContain('["shop"~"^(supermarket|grocery)$"]["name"]');
+    expect(query.match(/\[out:json\]/g)).toHaveLength(1);
+    expect(query.endsWith(');out center;')).toBe(true);
+    expect(query).not.toContain('bbox');
   });
 
   it('deducts extra round-trip driving fuel from gas savings using entered prices', () => {

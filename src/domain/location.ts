@@ -78,17 +78,17 @@ export function placesFromMap(elements: MapElement[], origin: Coordinates): Near
   return found.sort((a, b) => Number(b.usuallyCheaper) - Number(a.usuallyCheaper) || a.distanceKm - b.distanceKm || a.id.localeCompare(b.id));
 }
 
-export function overpassQueries(origin: Coordinates) {
+export function overpassQuery(origin: Coordinates) {
   const at = (meters: number) => `(around:${meters},${origin.lat},${origin.lon})`;
   const selectors = [
-    `node${at(3000)}["shop"~"^(supermarket|grocery)$"]["name"]`,
-    `node${at(3000)}["leisure"="fitness_centre"]["name"]`,
-    `node${at(3000)}["sport"="fitness"]["name"]`,
-    `node${at(3000)}["amenity"="cafe"]["name"]`,
-    `node${at(3000)}["amenity"="pharmacy"]["name"]`,
-    `node${at(5000)}["amenity"="fuel"]["name"]`,
+    `nwr${at(3000)}["shop"~"^(supermarket|grocery)$"]["name"]`,
+    `nwr${at(3000)}["leisure"="fitness_centre"]["name"]`,
+    `nwr${at(3000)}["sport"="fitness"]["name"]`,
+    `nwr${at(3000)}["amenity"="cafe"]["name"]`,
+    `nwr${at(3000)}["amenity"="pharmacy"]["name"]`,
+    `nwr${at(5000)}["amenity"="fuel"]["name"]`,
   ];
-  return selectors.map(selector => `[out:json][timeout:25];${selector};out 60;`);
+  return `[out:json][timeout:25];(\n${selectors.map(selector => `  ${selector};`).join('\n')}\n);out center;`;
 }
 
 export function gasSavings(input: { currentPriceCents: number; alternativePriceCents: number; litresMonthly: number; tripsMonthly: number; extraRoundTripKm: number; litresPer100Km: number }) {
