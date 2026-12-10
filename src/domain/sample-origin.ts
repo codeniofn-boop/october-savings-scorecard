@@ -18,3 +18,8 @@ export function scorecardIsSample(rows: Transaction[], currency: Currency, month
 export function keepRealRecords<T extends { sample?: boolean }>(rows: T[]) {
   return rows.filter(row => row.sample !== true);
 }
+/** The currency to open on: the latest real (uploaded) row wins, then the latest sample row, then the default. Sample data must never open on an empty currency. */
+export function preferredCurrency(rows: Transaction[]): Currency {
+  const latest = (list: Transaction[]) => [...list].sort((a, b) => a.date.localeCompare(b.date)).at(-1)?.currency;
+  return latest(rows.filter(row => !row.sample)) ?? latest(rows) ?? defaultCurrency;
+}

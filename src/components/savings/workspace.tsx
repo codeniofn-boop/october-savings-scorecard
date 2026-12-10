@@ -6,7 +6,7 @@ import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } f
 import { useAuth } from './auth';
 import { WorkspaceContext as Context } from './workspace-context';
 import { filterSuggestions, type MoneyProfile } from '@/domain/profile';
-import { commitmentIsSample, defaultCurrency, keepRealRecords, scorecardIsSample } from '@/domain/sample-origin';
+import { commitmentIsSample, defaultCurrency, keepRealRecords, preferredCurrency, scorecardIsSample } from '@/domain/sample-origin';
 import {
   clearSamplesFn,
   clearWorkspaceFn,
@@ -80,6 +80,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       readSamples().then(rows => {
         if (!live) return;
         setTransactions(rows);
+        setCurrency(preferredCurrency(rows));
         setReady(true);
       }).catch(() => {
         if (!live) return;
@@ -95,8 +96,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const savedGoals = { CAD: goalFor('CAD'), USD: goalFor('USD') };
       for (const savedGoal of saved.goals) savedGoals[savedGoal.currency] = savedGoal;
       setGoals(savedGoals);
-      const latest = [...saved.transactions].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
-      if (latest) setCurrency(latest.currency);
+      if (saved.transactions.length) setCurrency(preferredCurrency(saved.transactions));
       setCommitments(saved.commitments);
       setScorecards(saved.scorecards);
       setReviews(saved.reviews);

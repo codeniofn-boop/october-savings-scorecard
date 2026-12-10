@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitmentIsSample, defaultCurrency, keepRealRecords, scorecardIsSample } from './sample-origin';
+import { commitmentIsSample, defaultCurrency, keepRealRecords, preferredCurrency, scorecardIsSample } from './sample-origin';
 import type { Commitment, Transaction } from './engine';
 
 const commitment: Commitment = { id: 'real', category: 'groceries', title: 'Groceries', description: '', baseline: 10000, target: 9000, savings: 1000, difficulty: 'Easy', metric: 'spend', startedMonth: '2026-10', currency: 'CAD', merchant: 'loblaws' };
@@ -22,4 +22,16 @@ describe('Sample cleanup rules', () => {
     expect(scorecardIsSample([row, { ...row, sample: false }], 'CAD', '2026-10', [])).toBe(false);
   });
   it('defaults the currency to CAD', () => { expect(defaultCurrency).toBe('CAD'); });
+});
+describe('Opening currency',()=>{
+  const row=(currency:'CAD'|'USD',date:string,sample:boolean):Transaction=>({ id:`${currency}${date}${sample}`, date, merchant:'m', description:'m', amount:-100, currency, category:'other', excluded:false, sample });
+  it('opens sample-only data on the sample currency, not an empty one',()=>{
+    expect(preferredCurrency([row('USD','2026-09-01',true)])).toBe('USD');
+  });
+  it('prefers real uploads over newer sample rows',()=>{
+    expect(preferredCurrency([row('CAD','2026-08-01',false),row('USD','2026-10-01',true)])).toBe('CAD');
+  });
+  it('falls back to the default with no rows',()=>{
+    expect(preferredCurrency([])).toBe(defaultCurrency);
+  });
 });
