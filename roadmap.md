@@ -6,7 +6,7 @@
 - [x] Implement email/password accounts, owner-only tables, and persistent uploads, goals, merchant corrections, commitments, and scorecards.
 - [x] Verify two-account isolation, real CSV persistence, and the signed-in refresh journey.
 - [ ] Verify public sign-up, email confirmation, and password-recovery delivery with a real inbox — blocked by the provider's email rate limit during testing.
-- [ ] Implement optional narrative server functions.
+- [x] Implement optional narrative server functions.
 - [ ] Verify public free-tier deployment.
 - [x] Build rolling three-month CAD/USD reports with eight strategies, Canadian estimates, spending flags, and previous-quarter comparisons.
 - [x] Add editable/dismissable suggestions, real-price replacements, persistent reviews, and merchant-level monthly scoring.
@@ -21,5 +21,5 @@
 
 - [x] Lighten nearby searches to the selected type, cache each location/type for 24 hours, allow 40 seconds, and verify loading/retry labels and tests.
 
-- [ ] Add opt-in quarterly writing with an exact data preview, strict grounded output, and silent template fallback.
-- [ ] Save the latest report per account/quarter/currency and verify rewriting, reload, privacy, and tests.
+- [x] Add opt-in quarterly writing with an exact data preview, strict grounded output, and silent template fallback.
+- [x] Save the latest report per account/quarter/currency and verify rewriting, reload, privacy, and tests.

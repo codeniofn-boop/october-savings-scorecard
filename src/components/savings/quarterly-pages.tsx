@@ -8,6 +8,7 @@ import { nextCommitmentMonth, useReport, useWorkspace } from './workspace';
 import { EmptyState, PageHeader } from './shell';
 import { alternativesFor, type NearbyPlace } from '@/domain/location';
 import { LocationPanel, NearbyList } from './nearby-places';
+import { NarrativeReport } from './narrative-report';
 
 function monthName(month: string) {
   return new Date(`${month}-02T00:00:00Z`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -59,8 +60,9 @@ export function QuarterlyReportPage() {
   const r = useReport();
   const [tab, setTab] = useState('suggestions');
   const [editing, setEditing] = useState<string | null>(null);
+  const [city, setCity] = useState<string | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[] | null>(null);
-  useEffect(() => { setNearbyPlaces(null); }, [w.currency]);
+  useEffect(() => { setNearbyPlaces(null); setCity(null); }, [w.currency]);
   const quarterStart = `${r.quarter.first}-01`;
   const activeCommitments = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency);
 
@@ -68,7 +70,8 @@ export function QuarterlyReportPage() {
 
   return <>
     <PageHeader eyebrow={`${w.currency} · ROLLING THREE-MONTH REPORT`} title="Your quarter, fully accounted for." description={`${quarterName(r.quarter.first, r.quarter.last)} · Exact figures come from your transactions; alternatives are clearly labelled estimates.`} upload />
-    <LocationPanel transactions={w.transactions} currency={w.currency} onPlaces={setNearbyPlaces} />
+    <LocationPanel transactions={w.transactions} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} />
+    <NarrativeReport report={r} city={city} places={nearbyPlaces ?? []} />
     <div className="report-tabs" role="tablist" aria-label="Quarterly report sections">{[
       ['suggestions', 'Ranked suggestions'], ['merchants', 'Merchants'], ['categories', '100% coverage'], ['findings', 'Spending flags'], ['comparison', 'Previous quarter'],
     ].map(([id, label]) => <Button key={id} role="tab" aria-selected={tab === id} variant="ghost" className={tab === id ? 'selected' : ''} onClick={() => setTab(id ?? 'suggestions')}>{label}</Button>)}</div>

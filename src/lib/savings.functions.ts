@@ -311,27 +311,29 @@ export const saveScorecardFn = createServerFn({ method: 'POST' })
 export const clearSamplesFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [transactions, imports, commitments, scorecards] = await Promise.all([
+    const [transactions, imports, commitments, scorecards, narratives] = await Promise.all([
       context.supabase.from('transactions').delete().eq('user_id', context.userId).eq('is_sample', true),
       context.supabase.from('imports').delete().eq('user_id', context.userId).eq('is_sample', true),
       context.supabase.from('commitments').delete().eq('user_id', context.userId).eq('is_sample', true),
       context.supabase.from('scorecards').delete().eq('user_id', context.userId).eq('is_sample', true),
+      context.supabase.from('quarterly_narratives').delete().eq('user_id', context.userId).eq('is_sample', true),
     ]);
-    if (transactions.error ?? imports.error ?? commitments.error ?? scorecards.error) throw new Error('Sample records could not be cleared.');
+    if (transactions.error ?? imports.error ?? commitments.error ?? scorecards.error ?? narratives.error) throw new Error('Sample records could not be cleared.');
     return { ok: true };
   });
 
 export const clearWorkspaceFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [transactions, imports, rules, goals, reviews] = await Promise.all([
+    const [transactions, imports, rules, goals, reviews, narratives] = await Promise.all([
       context.supabase.from('transactions').delete().eq('user_id', context.userId),
       context.supabase.from('imports').delete().eq('user_id', context.userId),
       context.supabase.from('merchant_rules').delete().eq('user_id', context.userId),
       context.supabase.from('goals').delete().eq('user_id', context.userId),
       context.supabase.from('suggestion_reviews').delete().eq('user_id', context.userId),
+      context.supabase.from('quarterly_narratives').delete().eq('user_id', context.userId),
     ]);
-    if (transactions.error ?? imports.error ?? rules.error ?? goals.error ?? reviews.error) throw new Error('Your workspace could not be cleared.');
+    if (transactions.error ?? imports.error ?? rules.error ?? goals.error ?? reviews.error ?? narratives.error) throw new Error('Your workspace could not be cleared.');
     return { ok: true };
   });
 

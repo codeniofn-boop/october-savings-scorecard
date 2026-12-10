@@ -29,7 +29,7 @@ export function NearbyList({ places, currency }: { places: NearbyPlace[]; curren
   </div>)}</div>;
 }
 
-export function LocationPanel({ transactions, currency, onPlaces }: { transactions: Transaction[]; currency: Currency; onPlaces: (places: NearbyPlace[] | null) => void }) {
+export function LocationPanel({ transactions, currency, onPlaces, onCity }: { transactions: Transaction[]; currency: Currency; onPlaces: (places: NearbyPlace[] | null) => void; onCity?: (city: string | null) => void }) {
   const hint = useMemo(() => detectUsualCity(transactions.filter(t => t.currency === currency && !t.sample)), [transactions, currency]);
   const [query, setQuery] = useState('');
   const [country, setCountry] = useState<'ca' | 'us'>(defaultLocationCountry);
@@ -70,12 +70,12 @@ export function LocationPanel({ transactions, currency, onPlaces }: { transactio
       await search(location, kind);
       return;
     }
-    setBusy(true); setError(''); setPlaces([]); setSearched(false); setLocation(null); onPlaces(null);
+    setBusy(true); setError(''); setPlaces([]); setSearched(false); setLocation(null); onPlaces(null); onCity?.(null);
     try {
       const response = await locate({ data: { query, country } });
       if (!response.location) { setError(response.error ?? 'Location could not be found.'); return; }
       const found = { ...response.location, query: query.trim(), country };
-      setLocation(found);
+      setLocation(found); onCity?.(response.location.city ?? null);
       await search(found, kind);
     } catch {
       setError('OpenStreetMap location lookup could not be completed. Try again later.');
@@ -88,8 +88,8 @@ export function LocationPanel({ transactions, currency, onPlaces }: { transactio
     if (location) void search(location, selected);
   }
   const filtered = places.filter(place => place.kind === kind).slice(0, 12);
-  return <section className="location-section" aria-label="Optional location"><div className="section-heading"><h2 className="flex items-center gap-2"><MapPin size={19} />Nearby alternatives</h2>{location && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setLocation(null); setPlaces([]); setQuery(''); setError(''); setSearched(false); onPlaces(null); }}><X />Remove location</Button>}</div>
-    <p className="text-xs text-muted-foreground mb-4">Optional. Your city or postal code goes to OpenStreetMap’s Nominatim; the resulting coordinates go to the Overpass server used (overpass-api.de first, maps.vk.com only as a backup). Statements stay private. Successful nearby results are cached per location and place type for 24 hours; location is not saved to your account.</p>
+  return <section className="location-section" aria-label="Optional location"><div className="section-heading"><h2 className="flex items-center gap-2"><MapPin size={19} />Nearby alternatives</h2>{location && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setLocation(null); setPlaces([]); setQuery(''); setError(''); setSearched(false); onPlaces(null); onCity?.(null); }}><X />Remove location</Button>}</div>
+    <p className="text-xs text-muted-foreground mb-4">Optional. Your city or postal code goes to OpenStreetMap’s Nominatim; the resulting coordinates go to the Overpass server used (overpass-api.de first, maps.vk.com only as a backup). Statements stay private. Successful nearby results are cached per location and place type for 24 hours; location is not saved to your account unless you include its city in a written savings report.</p>
     {hint && <div className="city-hint"><span>Possible usual city: <strong>{hint.city}</strong> · found in {hint.matches} purchases</span><Button variant="outline" size="sm" disabled={busy} onClick={() => setQuery(hint.city)}>Use this city</Button></div>}
     <form onSubmit={submit} className="location-form"><label>City or postal code<input aria-label="City or postal code" value={query} onChange={e => setQuery(e.target.value)} maxLength={80} minLength={2} required placeholder="Optional" disabled={busy} /></label><label>Country<select aria-label="Location country" value={country} onChange={e => setCountry(e.target.value === 'ca' ? 'ca' : 'us')} disabled={busy}><option value="ca">Canada</option><option value="us">United States</option></select></label><Button type="submit" disabled={busy}><Search />{busy ? 'Searching…' : 'Find nearby places'}</Button></form>
     <label className="location-kind">Place type<select aria-label="Nearby place type" value={kind} onChange={e => selectKind(e.target.value)} disabled={busy}>{Object.entries(kinds).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
