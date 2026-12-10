@@ -20,7 +20,7 @@ export function SavingsShell() {
   const [open, setOpen] = useState(false);
   const { transactions, saving, currency, setCurrency } = useWorkspace();
   const { user, signOut } = useAuth();
-  const current = navigation.find(n => n.to === location.pathname)?.label ?? (location.pathname === '/upload' ? 'Upload statements' : 'Settings');
+  const current = navigation.find(n => n.to === location.pathname)?.label ?? (location.pathname === '/auth' ? 'Sign in' : location.pathname === '/reset-password' ? 'Password recovery' : location.pathname === '/upload' ? 'Upload statements' : 'Settings');
   const email = user?.email ?? '';
   return <div className="app-shell">
     <aside className={`sidebar ${open ? 'is-open' : ''}`}>

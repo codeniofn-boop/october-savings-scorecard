@@ -5,6 +5,7 @@ import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type G
 import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } from '@/domain/quarterly';
 import { useAuth } from './auth';
 import { WorkspaceContext as Context } from './workspace-context';
+import { commitmentIsSample, defaultCurrency, keepRealRecords, scorecardIsSample } from '@/domain/sample-origin';
 import {
   clearSamplesFn,
   clearWorkspaceFn,
@@ -20,7 +21,7 @@ import {
   type ScorecardResult,
 } from '@/lib/savings.functions';
 
-export const defaultGoal: Goal = { name: 'A little more breathing room', amount: 800000, date: '2027-04-01', income: null, startingSavings: 120000, currency: 'USD' };
+export const defaultGoal: Goal = { name: 'A little more breathing room', amount: 800000, date: '2027-04-01', income: null, startingSavings: 120000, currency: defaultCurrency };
 const goalFor = (currency: Currency): Goal => ({ ...defaultGoal, currency });
 
 async function readSamples(fourth = false) {
@@ -40,7 +41,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, ready: authReady } = useAuth();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [goals, setGoals] = useState<Record<Currency, Goal>>({ CAD: goalFor('CAD'), USD: goalFor('USD') });
-  const [currency, setCurrency] = useState<Currency>('USD');
+  const [currency, setCurrency] = useState<Currency>(defaultCurrency);
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [scorecards, setScorecards] = useState<SavedScorecard[]>([]);
   const [reviews, setReviews] = useState<SavedSuggestionReview[]>([]);
@@ -63,7 +64,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!authReady) return;
     setReady(false);
     setGoals({ CAD: goalFor('CAD'), USD: goalFor('USD') });
-    setCurrency('USD');
+    setCurrency(defaultCurrency);
     setCommitments([]);
     setScorecards([]);
     setReviews([]);
@@ -200,7 +201,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     setSaving(true);
     try {
-      const updated = { ...commitment, currency: commitment.currency ?? currency };
+      const updated = { ...commitment, currency: commitment.currency ?? currency, sample: commitmentIsSample(transactions, commitment, commitment.currency ?? currency) };
       if (user) await setSavedCommitment({ data: { commitment: updated, selected: !selected, goal } });
       setCommitments(previous => selected
         ? previous.filter(item => !(item.id === commitment.id && (item.currency ?? 'USD') === currency))
@@ -215,20 +216,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const saveScorecard = useCallback(async (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => {
     if (!user) return;
     try {
-      await saveScore({ data: { month, goal, ...score } });
-      setScorecards(previous => [{ month, ...score }, ...previous.filter(item => item.month !== month)]);
+      const sample = scorecardIsSample(transactions, currency, month, commitments);
+      await saveScore({ data: { month, goal, ...score, sample } });
+      setScorecards(previous => [{ month, ...score, sample, currency }, ...previous.filter(item => item.month !== month || item.currency !== currency)]);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The scorecard could not be saved.');
     }
-  }, [goal, saveScore, user]);
+  }, [goal, saveScore, user, transactions, currency, commitments]);
 
   async function clearSamples() {
     setSaving(true);
     try {
       if (user) await clearSavedSamples();
       setTransactions(previous => previous.filter(t => !t.sample));
-      setCommitments([]);
-      setScorecards([]);
+      setCommitments(previous => keepRealRecords(previous));
+      setScorecards(previous => keepRealRecords(previous));
       toast.success('Sample records cleared. Your uploaded transactions are unchanged.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Sample records could not be cleared.');
@@ -247,7 +249,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setReviews([]);
       setRules({});
       setGoals({ CAD: goalFor('CAD'), USD: goalFor('USD') });
-      setCurrency('USD');
+      setCurrency(defaultCurrency);
       toast.success(user ? 'Your saved workspace is cleared.' : 'This preview session is cleared.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Your workspace could not be cleared.');

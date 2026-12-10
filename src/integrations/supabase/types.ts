@@ -28,6 +28,7 @@ export type Database = {
           estimated_savings_cents: number
           goal_id: string
           id: string
+          is_sample: boolean
           merchant: string | null
           metric: string
           started_month: string
@@ -51,6 +52,7 @@ export type Database = {
           estimated_savings_cents: number
           goal_id: string
           id?: string
+          is_sample?: boolean
           merchant?: string | null
           metric: string
           started_month: string
@@ -73,6 +75,7 @@ export type Database = {
           estimated_savings_cents?: number
           goal_id?: string
           id?: string
+          is_sample?: boolean
           merchant?: string | null
           metric?: string
           started_month?: string
@@ -88,6 +91,13 @@ export type Database = {
             columns: ["goal_id"]
             isOneToOne: false
             referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commitments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -164,7 +174,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "imports_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       merchant_rules: {
         Row: {
@@ -192,6 +210,33 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
+        Relationships: [
+          {
+            foreignKeyName: "merchant_rules_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          updated_at?: string
+        }
         Relationships: []
       }
       scorecards: {
@@ -202,6 +247,7 @@ export type Database = {
           cumulative_savings_cents: number
           goal_id: string
           id: string
+          is_sample: boolean
           month: string
           projected_date: string | null
           saved_cents: number
@@ -216,6 +262,7 @@ export type Database = {
           cumulative_savings_cents: number
           goal_id: string
           id?: string
+          is_sample?: boolean
           month: string
           projected_date?: string | null
           saved_cents: number
@@ -229,6 +276,7 @@ export type Database = {
           cumulative_savings_cents?: number
           goal_id?: string
           id?: string
+          is_sample?: boolean
           month?: string
           projected_date?: string | null
           saved_cents?: number
@@ -241,6 +289,13 @@ export type Database = {
             columns: ["goal_id"]
             isOneToOne: false
             referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scorecards_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -332,7 +387,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "transactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {

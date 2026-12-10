@@ -45,6 +45,7 @@ const commitmentSchema = z.object({
   merchant: z.string().max(250).optional(),
   strategy: strategySchema.optional(),
   confidence: confidenceSchema.optional(),
+  sample: z.boolean().optional(),
 });
 const scorecardSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -57,6 +58,7 @@ const scorecardSchema = z.object({
     actual: moneySchema.nonnegative(),
     status: z.enum(['met', 'partly met', 'missed']),
   })).max(3),
+  sample: z.boolean().optional(),
 });
 const reviewSchema = z.object({
   suggestionId: z.string().min(1).max(400),
@@ -67,6 +69,8 @@ const reviewSchema = z.object({
 
 export type ScorecardResult = z.infer<typeof scorecardSchema>['results'][number];
 export interface SavedScorecard {
+  sample?: boolean;
+  currency?: Currency;
   month: string;
   saved: number;
   cumulative: number;
@@ -139,6 +143,7 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       currency: row.currency as Currency,
     })),
     commitments: (commitmentsResult.data ?? []).map(row => ({
+      sample: row.is_sample,
       id: row.commitment_key,
       category: row.category as Category,
       title: row.title,
@@ -156,6 +161,8 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
     })),
     rules: Object.fromEntries((rulesResult.data ?? []).map(row => [row.normalized_merchant, row.category as Category])),
     scorecards: (scorecardsResult.data ?? []).map(row => ({
+      sample: row.is_sample,
+      currency: (goalsResult.data ?? []).find(goal => goal.id === row.goal_id)?.currency as Currency ?? 'CAD',
       month: row.month.slice(0, 7),
       saved: Number(row.saved_cents),
       cumulative: Number(row.cumulative_savings_cents),
@@ -275,6 +282,7 @@ export const setCommitmentFn = createServerFn({ method: 'POST' })
       strategy: c.strategy ?? null,
       currency: c.currency ?? data.goal.currency,
       confidence: c.confidence ?? null,
+      is_sample: c.sample ?? false,
     }, { onConflict: 'user_id,goal_id,commitment_key' });
     if (error) throw new Error('The commitment could not be saved.');
     return { ok: true };
@@ -294,6 +302,7 @@ export const saveScorecardFn = createServerFn({ method: 'POST' })
       cumulative_savings_cents: data.cumulative,
       projected_date: data.projected,
       adjustment: data.adjustment,
+      is_sample: data.sample ?? false,
     }, { onConflict: 'user_id,goal_id,month' });
     if (error) throw new Error('The monthly scorecard could not be saved.');
     return { ok: true };
@@ -305,8 +314,8 @@ export const clearSamplesFn = createServerFn({ method: 'POST' })
     const [transactions, imports, commitments, scorecards] = await Promise.all([
       context.supabase.from('transactions').delete().eq('user_id', context.userId).eq('is_sample', true),
       context.supabase.from('imports').delete().eq('user_id', context.userId).eq('is_sample', true),
-      context.supabase.from('commitments').delete().eq('user_id', context.userId),
-      context.supabase.from('scorecards').delete().eq('user_id', context.userId),
+      context.supabase.from('commitments').delete().eq('user_id', context.userId).eq('is_sample', true),
+      context.supabase.from('scorecards').delete().eq('user_id', context.userId).eq('is_sample', true),
     ]);
     if (transactions.error ?? imports.error ?? commitments.error ?? scorecards.error) throw new Error('Sample records could not be cleared.');
     return { ok: true };
@@ -323,5 +332,16 @@ export const clearWorkspaceFn = createServerFn({ method: 'POST' })
       context.supabase.from('suggestion_reviews').delete().eq('user_id', context.userId),
     ]);
     if (transactions.error ?? imports.error ?? rules.error ?? goals.error ?? reviews.error) throw new Error('Your workspace could not be cleared.');
+    return { ok: true };
+  });
+
+export const deleteAccountFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ confirmation: z.literal('DELETE') }))
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    // Identity comes exclusively from the verified bearer, never client input.
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(context.userId);
+    if (error) throw new Error('Your account could not be deleted. Your account remains available; please try again.');
     return { ok: true };
   });

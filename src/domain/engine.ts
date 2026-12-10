@@ -11,7 +11,7 @@ export type Confidence = 'exact' | 'published price' | 'estimate range';
 export interface Transaction { id: string; date: string; merchant: string; description: string; amount: number; currency: Currency; category: Category; excluded: boolean; sample: boolean; }
 export interface Goal { name: string; amount: number; date: string; income: number | null; startingSavings: number; currency: Currency; }
 export interface Change { id: string; category: Category; title: string; description: string; baseline: number; target: number; savings: number; difficulty: 'Easy' | 'Moderate' | 'Hard'; metric: 'count' | 'spend'; currency?: Currency; merchant?: string; strategy?: Strategy; confidence?: Confidence; }
-export interface Commitment extends Change { startedMonth: string; }
+export interface Commitment extends Change { startedMonth: string; sample?: boolean; }
 export interface Mapping { date: string; description: string; amount: string; debit: string; credit: string; dateOrder: 'MDY' | 'DMY'; expensePositive: boolean; }
 export interface ParseResult { transactions: Transaction[]; headers: string[]; rows: Record<string, string>[]; mapping: Mapping; needsMapping: boolean; rejected: number; currency: Currency; }
 export const money = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(cents / 100);
