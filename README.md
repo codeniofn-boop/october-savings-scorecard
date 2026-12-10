@@ -1,26 +1,52 @@
-# October Savings Scorecard
+# Pocketplan
 
-Implement exactly the screenshot and nothing else
-
-This project was built with [Lovable](https://lovable.dev).
+A private personal savings workspace built with React, TypeScript, TanStack Start, and Supabase. Upload CSV or text-based PDF statements, review spending, set a goal, choose commitments, and save monthly scorecards.
 
 **Live app**: https://october-savings-scorecard.lovable.app
 
-## Build with Lovable
+## Privacy model
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/162968b3-5fab-4c57-bd2a-829825d9160f).
+- Statements are parsed in the browser. Raw CSV/PDF files and filenames are never uploaded.
+- Only sanitized transactions, statement date ranges, merchant corrections, goals, commitments, and scorecards are stored.
+- Account/card number sequences are masked before saving.
+- Every savings table has owner-only row-level security. Anonymous visitors can use sample mode but cannot access account records.
+- No analytics, trackers, investment recommendations, or required AI service.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+## Run locally
 
 ```sh
 git clone <this-repository-url>
 cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+Use Node.js and npm locally. The Lovable sandbox uses Bun, but the application scripts work with either package manager.
+
+## Supabase setup
+
+This repository expects a Supabase project connected through Lovable's External Supabase integration. The generated client and server environment bindings supply the public browser key and server-only credentials. Never put a service-role key in browser code or commit secret values.
+
+Apply the migrations through Lovable's database migration workflow. Do not edit generated `src/integrations/supabase/types.ts` by hand.
+
+In Supabase **Authentication → Sign In / Providers**, enable email/password sign-up. Under **Authentication → URL Configuration**, add the preview and published app origins to Redirect URLs. Password recovery redirects to `/reset-password` on the current origin. Confirmation and recovery email delivery requires working email settings and is subject to Supabase/provider rate limits.
+
+## Tests
+
+```sh
+npm test
+npx tsc -b --noEmit
+```
+
+The automated suite covers parsing, masking, de-duplication, categorization, report math, commitments, scorecards, and routing. Browser verification additionally covers real CSV persistence, refresh restoration, two-account isolation, and relationship-injection rejection.
+
+## Project structure
+
+- `src/domain`: browser-safe parsing and financial calculations.
+- `src/components/savings`: workspace, account, and report screens.
+- `src/lib/savings.functions.ts`: authenticated server functions for private reads and writes.
+- `src/routes`: public sample/account routes and page metadata.
+- `public/samples`: deterministic fake statements; no real financial data.
+- `roadmap.md`: remaining verification and optional follow-up work.
+
+Informational only. Not financial advice.

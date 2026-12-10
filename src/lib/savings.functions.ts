@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
-import { categories, type Category, type Commitment, type Goal, type Transaction } from '@/domain/engine';
+import { categories, maskSensitive, type Category, type Commitment, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const moneySchema = z.number().int().safe();
@@ -156,8 +156,8 @@ export const saveTransactionsFn = createServerFn({ method: 'POST' })
       user_id: context.userId,
       fingerprint: t.id,
       transaction_date: t.date,
-      merchant: t.merchant,
-      description: t.description,
+      merchant: maskSensitive(t.merchant),
+      description: maskSensitive(t.description),
       amount_cents: t.amount,
       currency: 'USD',
       category: t.category,

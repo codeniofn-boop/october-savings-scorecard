@@ -23,6 +23,7 @@ interface Workspace {
   scorecards: SavedScorecard[];
   ready: boolean;
   saving: boolean;
+  isAuthenticated: boolean;
   hasFourth: boolean;
   updateGoal: (goal: Goal) => Promise<boolean>;
   loadSamples: (fourth?: boolean) => Promise<void>;
@@ -107,6 +108,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [authReady, user?.id, loadSaved]);
 
   async function loadSamples(fourth = false) {
+    if (!ready) return;
     setSaving(true);
     try {
       const rows = await readSamples(fourth);
@@ -122,6 +124,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   async function addTransactions(incoming: Transaction[], sourceFormat: 'csv' | 'pdf' = 'csv') {
+    if (!ready) throw new Error('Please wait for your workspace to finish loading.');
     const rows = incoming.map(t => ({ ...t, category: rules[t.merchant] ?? t.category }));
     const merged = deduplicate(transactions, rows);
     if (user && merged.length > transactions.length) {
@@ -137,6 +140,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   async function updateGoal(next: Goal) {
+    if (!ready) return false;
     setSaving(true);
     try {
       if (user) await saveGoal({ data: next });
@@ -151,6 +155,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   async function correctCategory(merchant: string, category: Category) {
+    if (!ready) return;
     setSaving(true);
     try {
       if (user) await saveRule({ data: { merchant, category } });
@@ -165,6 +170,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   async function toggleCommitment(commitment: Commitment) {
+    if (!ready) return;
     const selected = commitments.some(item => item.id === commitment.id);
     if (!selected && commitments.length >= 3) {
       toast.error('Choose up to 3 commitments so your plan stays manageable.');
@@ -230,6 +236,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     scorecards,
     ready,
     saving,
+    isAuthenticated: Boolean(user),
     hasFourth: transactions.some(t => t.sample && t.date.startsWith('2026-10')),
     updateGoal,
     loadSamples,

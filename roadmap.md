@@ -3,8 +3,9 @@
 - [x] Build dashboard, uploads, review, goal, report, commitments, and scorecard.
 - [x] Add sample-data and clear-data flows, privacy notes, and documentation.
 - [x] Connect owner-supplied free database.
-- [ ] Implement real email/password accounts, owner-only tables, and persistent uploads, goals, merchant corrections, commitments, and scorecards.
+- [x] Implement email/password accounts, owner-only tables, and persistent uploads, goals, merchant corrections, commitments, and scorecards.
+- [x] Verify two-account isolation, real CSV persistence, and the signed-in refresh journey.
+- [ ] Verify public sign-up, email confirmation, and password-recovery delivery with a real inbox — blocked by the provider's email rate limit during testing.
 - [ ] Implement verified account deletion and optional narrative server functions.
-- [ ] Verify two-account isolation, account deletion, and signed-in complete journey.
 - [ ] Verify public free-tier deployment.
-- [ ] Verify available browser flows and tests, and save changes.
+- [x] Run browser flows, database security checks, and automated tests.

@@ -47,6 +47,6 @@ export function PageHeader({ eyebrow, title, description, upload = false }: { ey
 }
 
 export function EmptyState() {
-  const { loadSamples, saving } = useWorkspace();
-  return <div className="empty-state"><Upload size={32} /><h2>A fresh start for your savings.</h2><p>Add your statements or explore three months of sample spending.</p><div className="flex flex-wrap justify-center gap-3"><Button asChild><Link to="/upload"><Plus />Upload statements</Link></Button><Button variant="outline" disabled={saving} onClick={() => void loadSamples()}>Try with sample data</Button></div></div>;
+  const { loadSamples, saving, ready } = useWorkspace();
+  return <div className="empty-state"><Upload size={32} /><h2>A fresh start for your savings.</h2><p>Add your statements or explore three months of sample spending.</p><div className="flex flex-wrap justify-center gap-3"><Button asChild><Link to="/upload"><Plus />Upload statements</Link></Button><Button variant="outline" disabled={!ready || saving} onClick={() => void loadSamples()}>Try with sample data</Button></div></div>;
 }
