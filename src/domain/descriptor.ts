@@ -1,7 +1,8 @@
 import { maskSensitive } from './mask';
 
 export type Country = 'ca' | 'us';
-export interface ParsedLocation { city: string | null; region: string | null; country: Country | null; postalPrefix: string | null; area: string }
+/** `known`: the place came from the city list or a postal code. An unknown single word before a region code may just be the end of a store name ("THE CORNER CO" is not Corner, Colorado). */
+export interface ParsedLocation { city: string | null; region: string | null; country: Country | null; postalPrefix: string | null; area: string; known: boolean }
 
 export const provinces = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
 export const states = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'];
@@ -9,6 +10,7 @@ const fsaProvince: Record<string, string> = { A: 'NL', B: 'NS', C: 'PE', E: 'NB'
 // Multi-word and city-only descriptors need a known name; single words before a region code do not.
 const knownCities = ['Quebec City', 'Niagara Falls', 'St Catharines', 'St Johns', 'Thunder Bay', 'Red Deer', 'Prince George', 'North Vancouver', 'West Vancouver', 'Richmond Hill', 'North York', 'East York', 'Ajax', 'Pickering', 'Whitby', 'Milton', 'Newmarket', 'Aurora', 'Stoney Creek', 'New York', 'Los Angeles', 'San Francisco', 'San Diego', 'San Jose', 'Las Vegas', 'Salt Lake City', 'Kansas City', 'New Orleans',
   'Toronto', 'Etobicoke', 'Scarborough', 'Oakville', 'Burlington', 'Ottawa', 'Montreal', 'Laval', 'Vancouver', 'Calgary', 'Edmonton', 'Winnipeg', 'Halifax', 'Victoria', 'Saskatoon', 'Regina', 'Hamilton', 'Mississauga', 'Brampton', 'Markham', 'Vaughan', 'Kitchener', 'Waterloo', 'Guelph', 'London', 'Windsor', 'Kelowna', 'Surrey', 'Burnaby', 'Richmond', 'Gatineau', 'Kingston', 'Barrie', 'Oshawa',
+  'York', 'Thornhill', 'Woodbridge', 'Concord', 'Maple', 'Bolton', 'Caledon', 'Georgetown', 'Orangeville', 'Bowmanville', 'Courtice', 'Uxbridge', 'Stouffville', 'Bradford', 'Innisfil', 'Collingwood', 'Peterborough', 'Belleville', 'Cobourg', 'Sarnia', 'Sudbury', 'North Bay', 'Sault Ste Marie', 'Timmins', 'Cambridge', 'Brantford', 'Woodstock', 'Stratford', 'Welland', 'Grimsby', 'Nepean', 'Kanata', 'Orleans', 'Longueuil', 'Sherbrooke', 'Trois Rivieres', 'Levis', 'Saguenay', 'Moncton', 'Fredericton', 'Saint John', 'Charlottetown', 'Lethbridge', 'Medicine Hat', 'Airdrie', 'Nanaimo', 'Kamloops', 'Abbotsford', 'Langley', 'Coquitlam', 'Delta', 'Chilliwack', 'Prince Albert', 'Brandon', 'Whitehorse', 'Yellowknife', 'Port Credit',
   'Seattle', 'Chicago', 'Boston', 'Portland', 'Austin', 'Denver', 'Miami', 'Houston', 'Dallas', 'Phoenix', 'Atlanta', 'Philadelphia', 'Detroit', 'Minneapolis', 'Buffalo'];
 const cityPrefixes = new Set(['NORTH', 'SOUTH', 'EAST', 'WEST', 'NEW', 'PORT', 'FORT', 'MOUNT', 'ST', 'STE', 'LAKE']);
 export const isPostalArea = (area: string) => /^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(area.trim());
@@ -61,5 +63,5 @@ export function parseDescriptor(description: string): ParsedLocation | null {
   if (!region && postalPrefix && postalCountry === 'ca') region = fsaProvince[postalPrefix[0] ?? ''] ?? null;
   if (!city && !postalPrefix) return null;
   if (!region && !postalPrefix && !known) return null;
-  return { city: city ? title(city) : null, region, country, postalPrefix, area: label(city, region, postalPrefix) };
+  return { city: city ? title(city) : null, region, country, postalPrefix, area: label(city, region, postalPrefix), known: Boolean(known || postalPrefix) };
 }

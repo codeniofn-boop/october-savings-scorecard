@@ -26,14 +26,16 @@ const placeCategories: Category[] = ['groceries', 'dining', 'transport', 'shoppi
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
 export function detectAreas(transactions: Transaction[]): AreaDetection {
-  const areas = new Map<string, { country: Country | null; weight: number; dates: string[] }>();
+  const areas = new Map<string, { country: Country | null; weight: number; dates: string[]; known: boolean; merchants: Set<string> }>();
   for (const t of transactions) {
     if (t.amount >= 0 || t.excluded || !placeCategories.includes(t.category)) continue;
     const parsed = parseDescriptor(t.description);
     if (!parsed?.area) continue;
-    const entry = areas.get(parsed.area) ?? { country: parsed.country, weight: 0, dates: [] };
-    entry.weight += weightFor(t); entry.dates.push(t.date); areas.set(parsed.area, entry);
+    const entry = areas.get(parsed.area) ?? { country: parsed.country, weight: 0, dates: [], known: false, merchants: new Set<string>() };
+    entry.weight += weightFor(t); entry.dates.push(t.date); entry.known ||= parsed.known; entry.merchants.add(t.merchant); areas.set(parsed.area, entry);
   }
+  // A real town shows up behind different stores; an unknown word seen with only one store is likely part of its name.
+  for (const [area, value] of [...areas]) if (!value.known && value.merchants.size < 2) areas.delete(area);
   // Fold city-only matches into the same city with a region code.
   for (const [area, value] of [...areas]) {
     if (area.includes(',')) continue;

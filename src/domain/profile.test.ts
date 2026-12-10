@@ -164,3 +164,19 @@ describe('Small profile fixes',()=>{
     expect(detectHabits(rows,'CAD').some(h=>h.kind==='after-payday')).toBe(false);
   });
 });
+
+describe('Guessed towns need more than one store',()=>{
+  it('does not read "THE CORNER CO" as Corner, Colorado',()=>{
+    const rows=['2026-07-02','2026-07-09','2026-07-16','2026-07-23','2026-08-06'].map(d=>tx('THE CORNER CO',d,-900,'dining','the corner'));
+    const toronto=['2026-07-03','2026-07-10'].map(d=>tx('METRO 55 TORONTO ON',d,-4000,'groceries','metro'));
+    expect(detectAreas([...rows,...toronto]).home?.area).toBe('Toronto, ON');
+  });
+  it('still accepts an unlisted town seen behind two different stores',()=>{
+    const rows=[tx('ESSO GANANOQUE ON','2026-07-02',-5000,'transport','esso'),tx('FOODLAND GANANOQUE ON','2026-07-03',-3000,'groceries','foodland'),tx('ESSO GANANOQUE ON','2026-07-20',-5000,'transport','esso')];
+    expect(detectAreas(rows).home?.area).toBe('Gananoque, ON');
+  });
+  it('knows more Canadian places',()=>{
+    expect(parseDescriptor('SOBEYS 123 PETERBOROUGH ON')?.known).toBe(true);
+    expect(parseDescriptor('BAKERY CORNER CO')?.known).toBe(false);
+  });
+});
