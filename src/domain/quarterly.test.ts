@@ -195,3 +195,10 @@ describe('Flags, ranking, reviews, and monthly scoring', () => {
     expect(score.results[0]).toMatchObject({ actual: 1, target: 1, status: 'met' });
   });
 });
+import { merchantTableLabel } from './quarterly';
+describe('Switch source label',()=>{
+  it('names the table by statement currency',()=>{
+    expect(merchantTableLabel('USD')).toBe('US merchant table');
+    expect(merchantTableLabel('CAD')).toBe('Canadian merchant table');
+  });
+});

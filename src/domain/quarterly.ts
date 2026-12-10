@@ -82,7 +82,7 @@ export interface QuarterSuggestion {
   currency: Currency;
   alternative?: string;
   averagePerTrip: number;
-  source: 'transactions' | 'Canadian merchant table' | 'your entered price';
+  source: 'transactions' | 'Canadian merchant table' | 'US merchant table' | 'your entered price';
   alreadyUsingAlternative?: boolean;
   rank?: number;
 }
@@ -173,6 +173,7 @@ export function availableCurrencies(transactions: Transaction[]): Currency[] {
   return (['CAD', 'USD'] as Currency[]).filter(currency => found.has(currency));
 }
 
+export const merchantTableLabel = (currency: Currency) => currency === 'USD' ? 'US merchant table' as const : 'Canadian merchant table' as const;
 export function quarterForTransactions(transactions: Transaction[], currency: Currency, endMonth?: string): Quarter {
   const months = transactions.filter(t => (t.currency ?? 'USD') === currency && !t.excluded).map(t => t.date.slice(0, 7)).sort();
   const last = endMonth ?? months.at(-1) ?? '2026-09';
@@ -272,13 +273,13 @@ function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { sugg
       const description = alreadyUsed
         ? `You already shop at ${alternative.name} — shift more of your trips there. The range is an estimate, not a quoted price.`
         : `A typical estimated range for switching to ${alternative.name}; no exact alternative price is assumed.`;
-      const option = withSavings({ ...suggestionBase(group, strategy, alreadyUsed ? `Shift more trips to ${alternative.name}` : `Try ${alternative.name}`, description, 'Moderate'), alternative: alternative.name, alreadyUsingAlternative: alreadyUsed }, { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'estimate range', source: 'Canadian merchant table' }, { low: Math.round(group.monthlyAverage * alternative.savingsPercent[0] / 100), high: Math.round(group.monthlyAverage * alternative.savingsPercent[1] / 100) });
+      const option = withSavings({ ...suggestionBase(group, strategy, alreadyUsed ? `Shift more trips to ${alternative.name}` : `Try ${alternative.name}`, description, 'Moderate'), alternative: alternative.name, alreadyUsingAlternative: alreadyUsed }, { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'estimate range', source: merchantTableLabel(group.currency) }, { low: Math.round(group.monthlyAverage * alternative.savingsPercent[0] / 100), high: Math.round(group.monthlyAverage * alternative.savingsPercent[1] / 100) });
       add(strategy, { ...option, id: `${option.id}:${alternative.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` });
     }
   }
   if (benchmark?.loyalty) {
     const loyalty = benchmark.loyalty;
-    add('loyalty', withSavings(suggestionBase(group, 'loyalty', `Check ${loyalty.name}`, `If you already use this program, the estimated range shows what rewards or cashback could be worth. It is not a guaranteed return.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'estimate range', source: 'Canadian merchant table' }, { low: Math.round(group.monthlyAverage * loyalty.savingsPercent[0] / 100), high: Math.round(group.monthlyAverage * loyalty.savingsPercent[1] / 100) }));
+    add('loyalty', withSavings(suggestionBase(group, 'loyalty', `Check ${loyalty.name}`, `If you already use this program, the estimated range shows what rewards or cashback could be worth. It is not a guaranteed return.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'estimate range', source: merchantTableLabel(group.currency) }, { low: Math.round(group.monthlyAverage * loyalty.savingsPercent[0] / 100), high: Math.round(group.monthlyAverage * loyalty.savingsPercent[1] / 100) }));
   }
   if (group.category === 'fees') {
     add('avoid-fees', withSavings(suggestionBase(group, 'avoid-fees', `Avoid another ${group.name}`, `Avoiding these charges would save the average amount actually recorded in your statements.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'exact', source: 'transactions' }, { low: group.monthlyAverage, high: group.monthlyAverage }));

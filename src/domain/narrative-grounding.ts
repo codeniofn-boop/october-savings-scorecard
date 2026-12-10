@@ -33,6 +33,7 @@ const generic = new Set(('a an the your you our own this that these those anothe
 export function proseRule(text: string, input: NarrativeInput): string | null {
   // No percentage is approved in this payload. Do not derive one from totals.
   if (/%|\b(?:percent(?:age)?|per\s+cent|basis\s+points?)\b/i.test(text)) return 'percentage not in data';
+  if (/\b(?:supplied|flags?|flagged|inputs?|data provided|map results)\b/i.test(text)) return 'unnatural wording';
   if (/@|https?:\/\/|\b[A-Z]\d[A-Z][ -]?\d[A-Z]\d\b/i.test(text)) return 'private detail';
   if (/\$\s*\d[\d,.]*\s*(?:[kmb]\b|million\b|thousand\b)|\d[\d,.]*\s*(?:bucks?|grand)\b/i.test(text)) return 'abbreviated amount';
   const numberWord = '(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|and|\\d[\\d,.]*)';

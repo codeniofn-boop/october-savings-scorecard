@@ -155,3 +155,21 @@ describe('Per-sentence fact-checking',()=>{
     expect(storeName('cvs pharmacy')).toBe('CVS Pharmacy');
   });
 });
+import { proseRule } from './narrative-grounding';
+describe('Natural reader wording',()=>{
+  it.each(['Based on the supplied totals, cut back.','This flag shows extra spending.','Your input shows a pattern.','From the data provided, try less.','The map results list a store.'])('rejects robotic wording: %s',sentence=>{
+    expect(proseRule(sentence,fixtureInput())).toBe('unnatural wording');
+  });
+  it('swaps a robotic sentence for the built-in one in the same spot',()=>{
+    const input=fixtureInput(), built=templateNarrative(input), report=templateNarrative(input);
+    report.summary=['You spent $600.00 on groceries this quarter. The supplied numbers look high.'];
+    const checked=factCheckNarrative(report,input);
+    if(!checked.ok) throw new Error(checked.reason);
+    expect(checked.replaced).toBe(1);
+    expect(checked.report.summary[0]).not.toMatch(/supplied/);
+    expect(checked.report.summary[0]).toBe(`You spent $600.00 on groceries this quarter. ${splitSentences(built.summary[0] ?? '')[1] ?? splitSentences(built.summary[0] ?? '')[0]}`);
+  });
+  it('tells the model to speak naturally',()=>{
+    expect(narrativeRequest(fixtureInput()).instructions).toMatch(/never say "supplied", "flag", "input", "data provided" or "map results"/);
+  });
+});
