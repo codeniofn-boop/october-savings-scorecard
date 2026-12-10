@@ -10,7 +10,7 @@ describe('Private grounded quarterly narratives',()=>{
   it('sends exact category aggregates and ranked savings rather than raw rows',()=>{
     const input=fixtureInput();
     expect(input.categoryTotals.find(c=>c.category==='groceries')).toMatchObject({totalCents:60000,monthlyAverageCents:20000});
-    expect(input.merchantTotals[0]?.merchant).toBe('Private merchant');
+    expect(input.merchantTotals[0]?.merchant).toBe('Loblaws');
     const sent=JSON.stringify(narrativeRequest(input));
     for(const forbidden of ['RAW DESCRIPTION SENTINEL','1234567890123456','user@example.com','M5V 2T6','description','account_number','postalCode']) expect(sent).not.toContain(forbidden);
     expect(input.nearbyPlaces).toEqual([{name:'No Frills',kind:'groceries',distanceKm:1,usuallyCheaper:true,priceStatus:'check current price'}]);
@@ -35,7 +35,7 @@ describe('Private grounded quarterly narratives',()=>{
     const input=fixtureInput(),report=templateNarrative(input);
     const action=report.actions[0];
     if(!action) throw new Error('Fixture needs an action');
-    action.text=action.text.replace('Private merchant','Invented Market');
+    action.text=action.text.replace(/Loblaws/g,'Invented Market');
     expect(validateNarrative(report,input)).toBeNull();
   });
   it('rejects an unsupplied nearby place',()=>{
@@ -171,5 +171,14 @@ describe('Natural reader wording',()=>{
   });
   it('tells the model to speak naturally',()=>{
     expect(narrativeRequest(fixtureInput()).instructions).toMatch(/never say "supplied", "flag", "input", "data provided" or "map results"/);
+  });
+});
+
+describe('Private merchant naming', () => {
+  it('keeps a store with a store number on the raw line by name', async () => {
+    const { buildQuarterlyReport } = await import('./quarterly');
+    const { narrativeInput } = await import('./narrative');
+    const report = buildQuarterlyReport([{ id: 't', date: '2026-09-03', merchant: 'tim hortons', description: 'TIM HORTONS #10234', amount: -500, currency: 'CAD', category: 'dining', sample: false, excluded: false }], { name: 'G', amount: 100000, date: '2027-06-01', income: null, startingSavings: 0, currency: 'CAD' });
+    expect(narrativeInput(report, null, []).merchantTotals[0]?.merchant).toBe('Tim Hortons');
   });
 });

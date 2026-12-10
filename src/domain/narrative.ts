@@ -29,8 +29,8 @@ export function withProfileShare(input: NarrativeInput, share: ProfileShare | nu
   return narrativeInputSchema.parse({ ...rest, profile: { homeArea: share.homeArea && safeName.safeParse(share.homeArea).success && !/^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(share.homeArea.trim()) ? share.homeArea : null, householdSize: share.householdSize, transport: share.transport } });
 }
 export function narrativeInput(report: QuarterlyReport, city: string | null, places: NearbyPlace[]): NarrativeInput {
-  const sensitiveMerchant = new Set(report.merchantGroups.filter(m=>m.transactions.some(t=>!safeName.safeParse(t.description).success)).map(m=>m.merchant));
-  const merchantName = (value:string) => sensitiveMerchant.has(value) ? 'Private merchant' : cleanedName(value);
+  // Judge privacy on the cleaned name only; store numbers on the raw line are not private.
+  const merchantName = (value:string) => cleanedName(value);
   return narrativeInputSchema.parse({
     quarter: { first: report.quarter.first, last: report.quarter.last, currency: report.currency },
     categoryTotals: report.categoryCoverage.map(c => ({ category: c.category, totalCents: c.total, monthlyAverageCents: c.monthlyAverage })),

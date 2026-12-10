@@ -58,3 +58,37 @@ describe('October commitment scorecard',()=>{
  it('updates goal projection using actual monthly savings',()=>expect(score.projected).toBe('2027-03-01'));
  it('compares monetary commitment targets with actual category spend',()=>{const fee=report.plan.find(c=>c.id==='fees');if(!fee)throw new Error('Missing fee commitment');const actual=scoreCommitments([...base,...sample(10)],[{...fee,startedMonth:'2026-10'}],goal,'2026-10');expect(actual.results[0]?.actual).toBe(0);expect(actual.results[0]?.status).toBe('met');});
 });
+
+describe('Canadian statement merchants', () => {
+  it('cleans names into one store identity', async () => {
+    const { normalizeMerchant: n, categorize: c } = await import('./engine');
+    expect(n('Online Jul Uber Canada Ubertrip On')).toBe('uber');
+    expect(n('Online Aug Uber Trip Help Uber On')).toBe('uber');
+    expect(n('UBER EATS HELP.UBER.COM ON')).toBe('uber eats');
+    expect(n('TIM HORTONS #10234 TORONTO ON')).toBe('tim hortons');
+    expect(n('TIMS 4421 MISSISSAUGA ON')).toBe('tim hortons');
+    expect(n("MAC'S CONVENIENCE 123 TORONTO ON")).toBe('mac s convenience');
+    expect(n('MAC S CONVENIEN')).toBe('mac s convenience');
+    expect(n('IDP AUG 05 PIZZA PIZZA 123 NORTH YORK ON')).toBe('pizza pizza');
+    expect(c('SEOUL KOREAN BBQ TORONTO ON')).toBe('dining');
+    expect(c('HASTY MARKET 22 TORONTO ON')).toBe('groceries');
+    expect(c('CIRCLE K 1234 OTTAWA ON')).toBe('groceries');
+    expect(c('DOLLARAMA #1234 TORONTO ON')).toBe('shopping');
+    expect(c('SHOPPERS DRUG MART #123 TORONTO ON')).toBe('health');
+    expect(c("MARY BROWN'S 55 BRAMPTON ON")).toBe('dining');
+  });
+  it('merges both Uber descriptions into one transit suggestion', async () => {
+    const { parseCSV } = await import('./engine');
+    const { buildQuarterlyReport } = await import('./quarterly');
+    const csv = ['Date,Description,Amount', ...['07','08','09'].flatMap(m => [`2026-${m}-03,Online Jul Uber Canada Ubertrip On,-25.00`, `2026-${m}-10,Online Aug Uber Trip Help Uber On,-30.00`, `2026-${m}-17,Online Jul Uber Canada Ubertrip On,-22.00`])].join('\n');
+    const rows = parseCSV(csv, { date: 'Date', description: 'Description', amount: 'Amount', debit: '', credit: '', dateOrder: 'MDY', expensePositive: false }, false, 'CAD').transactions;
+    const report = buildQuarterlyReport(rows, { name: 'Goal', amount: 100000, date: '2027-06-01', income: null, startingSavings: 0, currency: 'CAD' });
+    expect(report.merchantGroups.map(g => g.name)).toEqual(['Uber']);
+    expect(report.suggestions.filter(s => s.alternative === 'transit')).toHaveLength(1);
+  });
+  it('flags a report when more than 30% is Other', async () => {
+    const { otherShareTooHigh } = await import('./quarterly');
+    expect(otherShareTooHigh(31, 100)).toBe(true);
+    expect(otherShareTooHigh(30, 100)).toBe(false);
+  });
+});

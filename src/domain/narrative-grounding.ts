@@ -1,11 +1,12 @@
 import nlp from 'compromise';
 import { categoryLabels } from './engine';
+import { merchantDisplayNames } from './merchant';
 import { strategyLabels } from './quarterly';
 import type { NarrativeInput } from './narrative';
 
 export const reportMoney = (cents: number) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
 const brandWords: Record<string,string> = { doordash:'DoorDash', cvs:'CVS', ubereats:'UberEats' };
-export const storeName = (name: string) => name.replace(/\b\p{L}[\p{L}\p{N}'’]*/gu, word => brandWords[word.toLowerCase()] ?? (word[0]?.toUpperCase() + word.slice(1)));
+export const storeName = (name: string) => merchantDisplayNames[name.trim().toLowerCase()] ?? name.replace(/\b\p{L}[\p{L}\p{N}'’]*/gu, word => brandWords[word.toLowerCase()] ?? (word[0]?.toUpperCase() + word.slice(1)));
 const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const namePattern = (value: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(value)}(?:['’]s)?(?![\\p{L}\\p{N}])`, 'giu');
 export function approvedNames(input: NarrativeInput) {

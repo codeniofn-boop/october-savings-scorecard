@@ -1,3 +1,4 @@
+import { merchantDisplayNames, mergeTruncatedMerchants } from './merchant';
 import { afterPaydaySpending } from './payday';
 import {
   addMonths,
@@ -197,6 +198,7 @@ function spendingRows(transactions: Transaction[], quarter: Quarter) {
   return transactions.filter(t => inQuarter(t, quarter) && !t.excluded && t.amount < 0);
 }
 
+const merchantLabel = (t: Transaction) => merchantDisplayNames[t.merchant] ?? (!t.merchant ? t.description : t.category === 'fees' ? t.merchant[0]!.toUpperCase() + t.merchant.slice(1) : t.merchant.replace(/\b[a-z]/g, c => c.toUpperCase()));
 function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant' | 'category'): SpendingGroup[] {
   const groups = new Map<string, Transaction[]>();
   for (const transaction of rows) {
@@ -212,7 +214,7 @@ function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant'
       key,
       kind,
       merchant: kind === 'merchant' ? latest.merchant : '',
-      name: kind === 'merchant' ? latest.description : categoryLabels[latest.category],
+      name: kind === 'merchant' ? merchantLabel(latest) : categoryLabels[latest.category],
       category: latest.category,
       currency: quarter.currency,
       total,
@@ -409,8 +411,9 @@ const noSavingReasons: Partial<Record<Category, string>> = {
   fees: 'No avoidable fee amount was recorded.',
 };
 
-export function buildQuarterlyReport(allTransactions: Transaction[], goal: Goal, reviews: SuggestionReview[] = [], endMonth?: string) {
+export function buildQuarterlyReport(statementRows: Transaction[], goal: Goal, reviews: SuggestionReview[] = [], endMonth?: string) {
   const currency = goal.currency ?? 'USD';
+  const allTransactions = mergeTruncatedMerchants(statementRows);
   const quarter = quarterForTransactions(allTransactions, currency, endMonth);
   const prior = previousQuarter(quarter);
   const currentRows = allTransactions.filter(t => inQuarter(t, quarter));
@@ -470,6 +473,7 @@ export function buildQuarterlyReport(allTransactions: Transaction[], goal: Goal,
     coverageTotal,
     quarterSpending,
     fullyCovered: coverageTotal === quarterSpending,
+    mostlyUnsorted: otherShareTooHigh(categoryCoverage.find(c => c.category === 'other')?.total ?? 0, quarterSpending),
     plan,
     planSavings,
     projected,
@@ -505,3 +509,6 @@ export function suggestionRangeText(suggestion: QuarterSuggestion) {
 export function allStrategyCategories() {
   return categories.filter(category => category !== 'income');
 }
+
+// More than 30% of spending in "Other" means categories need fixing before the plan is useful.
+export const otherShareTooHigh = (otherTotal: number, spending: number) => spending > 0 && otherTotal / spending > 0.3;
