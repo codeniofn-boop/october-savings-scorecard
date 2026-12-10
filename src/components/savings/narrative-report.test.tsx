@@ -20,6 +20,7 @@ describe('Opt-in quarterly writing',()=>{
     await waitFor(()=>expect(read).toHaveBeenCalledTimes(1));
     expect(write).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button',{name:'Write my savings report'}));
+    fireEvent.click(screen.getByText('Show technical details'));
     const approved=JSON.parse(screen.getByLabelText('Data sent to AI').textContent ?? '{}');
     expect(approved.categoryTotals.find((c:{category:string})=>c.category==='groceries').totalCents).toBe(60000);
     expect(JSON.stringify(approved)).not.toContain('NEVER SEND DESCRIPTION');
@@ -32,6 +33,7 @@ describe('Opt-in quarterly writing',()=>{
     write.mockResolvedValue({input,report:templateNarrative(input),source:'template',saved:true,updatedAt:'2026-12-10T04:40:00Z'});
     mount();
     fireEvent.click(screen.getByRole('button',{name:'Write my savings report'}));
+    fireEvent.click(screen.getByText('Show technical details'));
     const approved=JSON.parse(screen.getByLabelText('Data sent to AI').textContent ?? '{}');
     fireEvent.click(screen.getByRole('button',{name:'Send approved data and write'}));
     await waitFor(()=>expect(write).toHaveBeenCalledWith({data:{input:approved,consent:true,rewrite:false}}));
@@ -43,6 +45,7 @@ describe('Opt-in quarterly writing',()=>{
     read.mockResolvedValue({input,report:templateNarrative(input),source:'ai',saved:true,updatedAt:'2026-12-10T04:40:00Z'});
     mount();
     fireEvent.click(await screen.findByRole('button',{name:'Rewrite'}));
+    fireEvent.click(screen.getByText('Show technical details'));
     expect(JSON.parse(screen.getByLabelText('Data sent to AI').textContent ?? '{}').city).toBe('Toronto');
     expect(write).not.toHaveBeenCalled();
     write.mockResolvedValue({input,report:templateNarrative(input),source:'ai',saved:true,updatedAt:'2026-12-10T04:40:00Z'});

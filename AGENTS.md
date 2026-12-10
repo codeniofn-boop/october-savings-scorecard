@@ -44,5 +44,5 @@ use the editor.
 
 - Keep nearby searches scoped to one validated place type and cache successful map results by coordinates and type on both the server and in React memory; this avoids repeated provider work without storing financial records.
 
-- Keep optional narrative payloads and closed-vocabulary response validation in a browser-safe domain module; assemble AI prose only from input-grounded sentences so unknown amounts and named entities cannot pass validation.
+- Keep narrative payloads, money/name formatting and conservative free-prose grounding validation in browser-safe domain modules; validate monetary values and entity references independently of the model before accepting generated or saved reports.
 - Generate quarterly narratives only after explicit preview consent through authenticated server functions; stream the SDK to completion and persist the latest validated AI or template report per owner/quarter/currency, avoiding inference during reads.

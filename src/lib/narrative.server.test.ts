@@ -26,4 +26,14 @@ describe('AI writing fallback',()=>{
     streamResponse.mockResolvedValue(output(templateNarrative(input),false));
     expect((await generateNarrative(input)).source).toBe('template');
   });
+  it('accepts independently worded plans with supplied values',async()=>{
+    const report={...templateNarrative(input),summary:['You spent $600.00 on groceries this quarter. Start with one manageable change that fits your routine.']};
+    streamResponse.mockResolvedValue(output(report));
+    expect(await generateNarrative(input)).toEqual({report,source:'ai'});
+  });
+  it.each(['Try Imaginary Market.','Save 5%.','Visit Ottawa.'])('silently falls back on an unsupplied reference: %s',async claim=>{
+    streamResponse.mockResolvedValue(output({...templateNarrative(input),summary:[claim]}));
+    expect(await generateNarrative(input)).toEqual({report:templateNarrative(input),source:'template'});
+    expect(streamResponse).toHaveBeenCalledTimes(1);
+  });
 });

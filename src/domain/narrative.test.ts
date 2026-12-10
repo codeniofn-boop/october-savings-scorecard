@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildQuarterlyReport } from './quarterly';
 import { narrativeInput, narrativeInputSchema, templateNarrative, validateNarrative, narrativeRequest, reportIsSample, type NarrativeInput } from './narrative';
 import type { Transaction } from './engine';
+import { formatNarrativeText, reportMoney, storeName } from './narrative-grounding';
 const goal = { name:'Goal',amount:100000,date:'2027-01-01',income:null,startingSavings:0,currency:'CAD' as const };
 const rows:Transaction[] = ['2026-01','2026-02','2026-03'].flatMap((month,i)=>[1,2].map(day=>({id:`${i}-${day}`,date:`${month}-0${day}`,merchant:'loblaws',description:'LOBLAWS RAW DESCRIPTION SENTINEL 1234567890123456 user@example.com M5V 2T6',amount:-10000,currency:'CAD',category:'groceries',excluded:false,sample:false})));
 export const fixtureInput = ():NarrativeInput => narrativeInput(buildQuarterlyReport(rows,goal),'Toronto',[{id:'way/1',name:'No Frills',kind:'groceries',lat:43,lon:-79,address:'M5V 2T6',distanceKm:1,url:'https://www.openstreetmap.org/way/1',usuallyCheaper:true}]);
@@ -73,5 +74,44 @@ describe('Private grounded quarterly narratives',()=>{
     expect(reportIsSample(rows,input)).toBe(false);
     expect(reportIsSample(rows.map(t=>({...t,sample:true})),input)).toBe(true);
     expect(reportIsSample([],input)).toBe(false);
+  });
+  it('accepts original friendly prose instead of requiring template sentences',()=>{
+    const input=fixtureInput(), report=templateNarrative(input);
+    report.summary=['You have a practical starting point: review your $600.00 grocery spending, then choose a change that fits your routine.'];
+    expect(validateNarrative(report,input)).toEqual(report);
+    const request=narrativeRequest(input);
+    expect(request.text.format.schema.properties['summary']).toEqual({type:'array',minItems:1,maxItems:5,items:{type:'string',minLength:1,maxLength:1200}});
+  });
+  it.each(['$1,420.80','CAD 1420.80','142080 cents','one thousand four hundred twenty dollars and eighty cents'])('accepts exact supplied money with formatting differences: %s',amount=>{
+    const input=fixtureInput(),report=templateNarrative(input);
+    input.categoryTotals[0] = {category:'groceries',totalCents:142080,monthlyAverageCents:142080};
+    report.summary=[`Your grocery spending was ${amount}.`];
+    expect(validateNarrative(report,input)).toEqual(report);
+  });
+  it.each(['$1,420.81','$1,420.805','$1.42k','USD $600.00','nineteen dollars','Save 10%','Save five percent','Save 0 per cent'])('rejects an unapproved or ambiguous figure: %s',claim=>{
+    const input=fixtureInput(),report=templateNarrative(input);
+    report.summary=[`Your spending: ${claim}.`];
+    expect(validateNarrative(report,input)).toBeNull();
+  });
+  it.each(['Try Imaginary Store for groceries.','Shop at imaginary market next month.','Shop at invented fuel.','Invented Fuel is nearby; check current price.','Visit Ottawa next month.','Try No Frills Plus for groceries.','Shop at Target.'])('rejects unsupplied merchant/place references: %s',claim=>{
+    const input=fixtureInput(),report=templateNarrative(input);
+    report.summary=[claim];
+    expect(validateNarrative(report,input)).toBeNull();
+  });
+  it('allows approved names with capitalisation differences and no invented percentages',()=>{
+    const input=fixtureInput(),report=templateNarrative(input);
+    report.summary=['In Toronto, try NO FRILLS for groceries and check current prices.'];
+    expect(validateNarrative(report,input)).toEqual(report);
+    expect(reportMoney(142080)).toBe('$1,420.80');
+    expect(storeName('loblaws')).toBe('Loblaws');
+  });
+  it('accepts practical original action prose without mistaking ordinary nouns for places',()=>{
+    const input=fixtureInput(),report=templateNarrative(input),action=report.actions[0];
+    if(!action) throw new Error('Fixture needs an action');
+    action.text='At Private merchant, try a shopping list built around meals you already make, and check what you have before you shop. Potential savings: $100.00 monthly or $1,200.00 yearly; confidence: exact. Effort: Moderate—a brief pantry check before each trip.';
+    expect(validateNarrative(report,input)).toEqual(report);
+  });
+  it('normalises accepted financial formatting and store case without repeating currency',()=>{
+    expect(formatNarrativeText('At no frills: CAD 1420.8, $1420.80 USD and 142080 cents.',fixtureInput())).toBe('At No Frills: $1,420.80, $1,420.80 and $1,420.80.');
   });
 });

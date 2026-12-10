@@ -23,3 +23,5 @@
 
 - [x] Add opt-in quarterly writing with an exact data preview, strict grounded output, and silent template fallback.
 - [x] Save the latest report per account/quarter/currency and verify rewriting, reload, privacy, and tests.
+
+- [x] Enable independently written AI prose with strict figure/name validation and readable consent review.
