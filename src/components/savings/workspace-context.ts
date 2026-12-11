@@ -23,6 +23,10 @@ export interface Workspace {
   clearSamples: () => Promise<void>;
   addTransactions: (transactions: Transaction[], sourceFormat?: 'csv' | 'pdf') => Promise<number>;
   correctCategory: (merchant: string, category: Category) => Promise<void>;
+  /** Removes these transactions (and, when signed in, the saved copies). False if it could not. */
+  removeTransactions: (ids: string[]) => Promise<boolean>;
+  /** Removes what the latest upload added. */
+  undoLastUpload: () => Promise<void>;
   reviewSuggestion: (quarterStart: string, review: SuggestionReview) => Promise<void>;
   toggleCommitment: (commitment: Commitment) => Promise<void>;
   saveScorecard: (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => Promise<boolean>;

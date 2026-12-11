@@ -397,6 +397,20 @@ export const exportDataFn = createServerFn({ method: 'POST' })
     };
   });
 
+// Removes the signed-in account's own transactions by id: one row, or an upload being undone.
+export const deleteTransactionsFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .validator(z.object({ ids: z.array(z.string().min(1).max(300)).min(1).max(5000) }).strip())
+  .handler(async ({ data, context }) => {
+    const ids = [...new Set(data.ids)];
+    // Small batches keep each request's address short enough for the database API.
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await context.supabase.from('transactions').delete().eq('user_id', context.userId).in('fingerprint', ids.slice(i, i + 100));
+      if (error) throw new Error('Those transactions could not be removed. Try again in a moment.');
+    }
+    return { removed: ids.length };
+  });
+
 export const clearSamplesFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

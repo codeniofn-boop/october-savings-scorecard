@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category, type Currency } from '@/domain/engine';
@@ -10,6 +10,7 @@ import { filterSuggestions, type MoneyProfile } from '@/domain/profile';
 import { commitmentIsSample, defaultCurrency, keepRealRecords, preferredCurrency, sampleCurrency, scorecardIsSample } from '@/domain/sample-origin';
 import {
   clearSamplesFn,
+  deleteTransactionsFn,
   clearWorkspaceFn,
   deleteProfileFn,
   saveProfileFn,
@@ -61,6 +62,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const setSavedCommitment = useServerFn(setCommitmentFn);
   const saveScore = useServerFn(saveScorecardFn);
   const clearSavedSamples = useServerFn(clearSamplesFn);
+  const deleteSaved = useServerFn(deleteTransactionsFn);
+  // Ids the latest upload added, so its confirmation can offer Undo.
+  const lastAdded = useRef<string[]>([]);
   const clearSavedWorkspace = useServerFn(clearWorkspaceFn);
   const saveSavedProfile = useServerFn(saveProfileFn);
   const deleteSavedProfile = useServerFn(deleteProfileFn);
@@ -138,9 +142,36 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setSaving(false);
       }
     }
+    const before = new Set(transactions.map(t => t.id));
+    lastAdded.current = merged.filter(t => !before.has(t.id)).map(t => t.id);
     setTransactions(merged);
     if (rows[0]) setCurrency(rows[0].currency);
     return merged.length - transactions.length;
+  }
+
+  async function removeTransactions(ids: string[]) {
+    if (!ready || !ids.length) return false;
+    setSaving(true);
+    try {
+      if (user) await deleteSaved({ data: { ids } });
+      const gone = new Set(ids);
+      setTransactions(previous => previous.filter(t => !gone.has(t.id)));
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Those transactions could not be removed.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function undoLastUpload() {
+    const ids = lastAdded.current;
+    if (!ids.length) return;
+    if (await removeTransactions(ids)) {
+      lastAdded.current = [];
+      toast.success(ids.length === 1 ? 'Upload undone. 1 transaction removed.' : `Upload undone. ${ids.length.toLocaleString('en-CA')} transactions removed.`);
+    }
   }
 
   async function updateGoal(next: Goal) {
@@ -314,6 +345,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     clearSamples,
     addTransactions,
     correctCategory,
+    removeTransactions,
+    undoLastUpload,
     reviewSuggestion,
     toggleCommitment,
     saveScorecard,

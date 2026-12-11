@@ -137,7 +137,7 @@ export function MonthlyCheckInPage() {
     </section>}
 
     {movers.length > 0 && <section className="report-section"><h2>What changed</h2><p>Compared with your usual month ({comparison.usualMonths.map(shortMonth).join(', ')}).</p>
-      <ul className="checkin-movers">{movers.map(c => <li key={c.category}><span>{categoryLabels[c.category]}</span><span>{money(c.thisMonth, w.currency)}</span><span className={(c.change ?? 0) > 0 ? 'up' : 'down'}>{signed(c.change ?? 0, w.currency)}</span></li>)}</ul>
+      <ul className="checkin-movers">{movers.map(c => <li key={c.category}><span><Link to="/transactions" search={{ month, category: c.category }} className="mover-link">{categoryLabels[c.category]}</Link></span><span>{money(c.thisMonth, w.currency)}</span><span className={(c.change ?? 0) > 0 ? 'up' : 'down'}>{signed(c.change ?? 0, w.currency)}</span></li>)}</ul>
     </section>}
 
     <section className="report-section"><h2>Your commitments</h2>

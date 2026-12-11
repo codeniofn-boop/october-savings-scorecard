@@ -108,6 +108,22 @@ describe('Goals, rules, reviews and commitments: input checks', () => {
   });
 });
 
+describe('Removing transactions: input check', () => {
+  const ok = (ids: unknown) => accepts(savings.deleteTransactionsFn, { ids });
+  it('accepts one transaction or a whole upload of up to 5,000', () => {
+    expect(ok([transaction.id])).toBe(true);
+    expect(ok(Array.from({ length: 5000 }, (_, i) => `row-${i}`))).toBe(true);
+  });
+  it('rejects nothing, too many, blank or non-text ids', () => {
+    expect(ok([])).toBe(false);
+    expect(ok(Array.from({ length: 5001 }, (_, i) => `row-${i}`))).toBe(false);
+    expect(ok([''])).toBe(false);
+    expect(ok([42])).toBe(false);
+    expect(ok(['x'.repeat(301)])).toBe(false);
+    expect(ok(transaction.id)).toBe(false);
+  });
+});
+
 describe('Monthly check-in: input check', () => {
   it('accepts a realistic check-in, including money taken out of savings', () => {
     expect(accepts(savings.saveScorecardFn, scorecard)).toBe(true);
@@ -215,7 +231,7 @@ describe('Account data stays behind sign-in', () => {
     expect(files).toEqual(['/src/lib/location.functions.ts', '/src/lib/narrative.functions.ts', '/src/lib/savings.functions.ts']);
     const declared = Object.values(sources).reduce((sum, text) => sum + (text.match(/\bcreateServerFn\s*\(/g)?.length ?? 0), 0);
     expect(accountFns.length + serverFns(location).length).toBe(declared);
-    expect(accountFns.length).toBe(15);
+    expect(accountFns.length).toBe(16);
   });
   it.each(accountFns)('%s requires a signed-in account first', (_, fn) => {
     expect(fn.middleware[0]).toBe(requireSupabaseAuth);
@@ -261,6 +277,7 @@ describe('Each account handler scopes every query to the signed-in account', () 
     setCommitmentFn: { commitment, selected: true, goal, user_id: 'user-b' },
     saveScorecardFn: { ...scorecard, user_id: 'user-b' },
     deleteAccountFn: { confirmation: 'DELETE' },
+    deleteTransactionsFn: { ids: [transaction.id], user_id: 'user-b' },
     loadNarrativeFn: { quarterStart: '2026-07-01', currency: 'CAD' },
     writeNarrativeFn: { input: quarterInput, consent: true, rewrite: true },
   };

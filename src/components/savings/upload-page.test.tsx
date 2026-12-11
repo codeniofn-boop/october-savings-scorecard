@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import type { Transaction } from '@/domain/engine';
-import { loadWorkspaceFn, saveTransactionsFn, type SavedWorkspace } from '@/lib/savings.functions';
+import { deleteTransactionsFn, loadWorkspaceFn, saveTransactionsFn, type SavedWorkspace } from '@/lib/savings.functions';
 import { recorded } from '@/test/server-fn-recorder';
 import { AuthContext } from './auth-context';
 import { WorkspaceProvider, useWorkspace } from './workspace';
@@ -35,6 +35,8 @@ if (!('text' in Blob.prototype)) Object.defineProperty(Blob.prototype, 'text', {
 
 const emptyWorkspace: SavedWorkspace = { transactions: [], goals: [], commitments: [], rules: {}, scorecards: [], reviews: [], profile: null };
 const save = vi.fn();
+const remove = vi.fn();
+const withUndo = expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) });
 const savedBatches = () => save.mock.calls.map(([data]) => (data as { transactions: Transaction[] }).transactions);
 
 function WorkspaceRows() {
@@ -74,6 +76,9 @@ describe('Upload screen', () => {
     save.mockResolvedValue({ ok: true });
     recorded(loadWorkspaceFn).stub = async () => emptyWorkspace;
     recorded(saveTransactionsFn).stub = save;
+    remove.mockReset();
+    remove.mockResolvedValue({ removed: 0 });
+    recorded(deleteTransactionsFn).stub = remove;
   });
 
   it('previews a signed CSV and adds its rows only after Confirm', async () => {
@@ -90,7 +95,7 @@ describe('Upload screen', () => {
     await confirm();
     expect(await screen.findByText('3 new transactions added.')).toBeInTheDocument();
     expect(rows()).toBe('3');
-    expect(toast.success).toHaveBeenCalledWith('3 transactions added.');
+    expect(toast.success).toHaveBeenCalledWith('3 transactions added.', withUndo);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]![0]).toMatchObject({ sourceFormat: 'csv' });
     expect(savedBatches()[0]!.map(t => [t.date, t.amount, t.currency, t.sample])).toEqual([
@@ -247,14 +252,41 @@ describe('Upload screen', () => {
     upload('september.csv', signedCsv);
     await confirm();
     expect(await screen.findByText('0 new transactions added.')).toBeInTheDocument();
-    expect(toast.success).toHaveBeenLastCalledWith('Nothing new to add: all 3 transactions are already in your workspace.');
+    expect(toast.success).toHaveBeenLastCalledWith('Nothing new to add: all 3 transactions are already in your workspace.', undefined);
     expect(rows()).toBe('3');
     expect(save).toHaveBeenCalledTimes(1);
     upload('overlap.csv', `${signedCsv}\n2026-09-12,SHELL OIL,-60.00`);
     await confirm();
     expect(await screen.findByText('1 new transactions added.')).toBeInTheDocument();
-    expect(toast.success).toHaveBeenLastCalledWith('1 transaction added. 3 already in your workspace were skipped.');
+    expect(toast.success).toHaveBeenLastCalledWith('1 transaction added. 3 already in your workspace were skipped.', withUndo);
     expect(rows()).toBe('4');
+  });
+
+  it('Undo on the added message removes only what that upload added, from the account too', async () => {
+    await mount();
+    upload('september.csv', signedCsv);
+    await confirm();
+    expect(await screen.findByText('3 new transactions added.')).toBeInTheDocument();
+    upload('overlap.csv', `${signedCsv}\n2026-09-12,SHELL OIL,-60.00`);
+    await confirm();
+    await waitFor(() => expect(rows()).toBe('4'));
+    const [, options] = toast.success.mock.calls.at(-1) as [string, { action: { onClick: () => void } }];
+    options.action.onClick();
+    await waitFor(() => expect(rows()).toBe('3'));
+    expect(remove).toHaveBeenCalledTimes(1);
+    const removedIds = (remove.mock.calls[0]![0] as { ids: string[] }).ids;
+    expect(removedIds).toHaveLength(1);
+    expect(removedIds[0]).toContain('2026-09-12');
+    expect(toast.success).toHaveBeenLastCalledWith('Upload undone. 1 transaction removed.');
+  });
+
+  it('offers no Undo when nothing new was added', async () => {
+    await mount();
+    upload('september.csv', signedCsv);
+    await confirm();
+    upload('september.csv', signedCsv);
+    await confirm();
+    await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Nothing new to add: all 3 transactions are already in your workspace.', undefined));
   });
 
   it('reads month-name dates and DR/CR amounts', async () => {

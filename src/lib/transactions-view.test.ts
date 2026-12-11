@@ -59,3 +59,51 @@ describe('Transactions rows read as stores', () => {
     expect(filterTransactions(list, { search: 'idp purchase' })).toHaveLength(1);
   });
 });
+
+import { filterTotals, readTransactionsSearch, transactionsCSV } from './transactions-view';
+describe('Totals for what the filter shows', () => {
+  it('adds spending and money in, leaving out excluded transfers and payments', () => {
+    expect(filterTotals(rows)).toEqual([{ currency: 'CAD', spent: 6210 + 485 + 4000, received: 210000 }]);
+  });
+  it('keeps each currency apart instead of adding dollars of different kinds', () => {
+    const mixed = [...rows, t('2026-09-05', 'TARGET', -2500, { currency: 'USD', id: 'usd-1' })];
+    expect(filterTotals(mixed)).toEqual([
+      { currency: 'CAD', spent: 10695, received: 210000 },
+      { currency: 'USD', spent: 2500, received: 0 },
+    ]);
+  });
+  it('is empty when nothing matches', () => {
+    expect(filterTotals([])).toEqual([]);
+  });
+});
+
+describe('Downloading the list shown', () => {
+  it('writes one line per transaction with a heading row, amounts in dollars', () => {
+    const csv = transactionsCSV([t('2026-09-08', 'IDP PURCHASE - 1234 SHOPPERS DRUG M', -2340, { merchant: 'shoppers drug mart', category: 'health' })]);
+    expect(csv.split('\r\n')).toEqual([
+      'Date,Store,Statement line,Category,Counted,Amount,Currency',
+      '2026-09-08,Shoppers Drug Mart,IDP PURCHASE - 1234 SHOPPERS DRUG M,Health,Yes,-23.40,CAD',
+    ]);
+  });
+  it('quotes commas and quotes, and marks excluded rows', () => {
+    const line = transactionsCSV([t('2026-09-20', 'PAYMENT, "THANK YOU"', -50000, { excluded: true, category: 'other' })]).split('\r\n')[1];
+    expect(line).toContain('"PAYMENT, ""THANK YOU"""');
+    expect(line).toContain(',No,-500.00,');
+  });
+  it('stops a statement line from running as a spreadsheet formula', () => {
+    const line = transactionsCSV([t('2026-09-21', '=HYPERLINK("http://x")', -100), t('2026-09-22', '+1 PAYMENT', -100), t('2026-09-23', '@SUM(A1)', -100)]).split('\r\n').slice(1).join('\n');
+    expect(line).not.toMatch(/(^|,)"?[=+@]/m);
+    expect(line).toContain("'=HYPERLINK");
+  });
+});
+
+describe('Opening Transactions from a link', () => {
+  it('keeps a known month, category and search', () => {
+    expect(readTransactionsSearch({ month: '2026-09', category: 'dining', q: 'tim' })).toEqual({ month: '2026-09', category: 'dining', q: 'tim' });
+    expect(readTransactionsSearch({ category: 'excluded' })).toEqual({ category: 'excluded' });
+  });
+  it('drops anything it does not recognise', () => {
+    expect(readTransactionsSearch({ month: '2026-13', category: 'gambling', q: 42, other: 'x' })).toEqual({});
+    expect(readTransactionsSearch({ q: 'x'.repeat(200) })).toEqual({ q: 'x'.repeat(80) });
+  });
+});

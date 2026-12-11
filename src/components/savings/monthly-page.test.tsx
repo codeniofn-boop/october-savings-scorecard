@@ -43,7 +43,7 @@ function Harness({ signedIn }: { signedIn: boolean }) {
   const value: Workspace = {
     transactions, analysis: transactions, goal, commitments, scorecards, reviews: [], currency: 'CAD', setCurrency: () => {},
     ready: true, saving: false, isAuthenticated: signedIn, hasFourth: false,
-    updateGoal: async () => true, loadSamples: async () => {}, clearSamples: async () => {}, addTransactions: async () => 0,
+    updateGoal: async () => true, loadSamples: async () => {}, clearSamples: async () => {}, addTransactions: async () => 0, removeTransactions: async () => true, undoLastUpload: async () => {},
     correctCategory: async () => {}, reviewSuggestion: async () => {}, clearAll: async () => {},
     profile: null, saveProfile: async () => true, deleteProfile: async () => {},
     toggleCommitment: async commitment => {

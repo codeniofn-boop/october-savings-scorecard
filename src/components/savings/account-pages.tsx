@@ -12,17 +12,8 @@ import { deleteAccountFn, exportDataFn } from '@/lib/savings.functions';
 import { exportFileName, transactionsCsv } from '@/domain/export';
 import { categoryLabels } from '@/domain/engine';
 import { displayMerchantName } from '@/domain/merchant';
+import { saveFile } from '@/lib/save-file';
 
-function saveFile(name: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function AuthPage() {
   const { user, ready, signOut } = useAuth();
