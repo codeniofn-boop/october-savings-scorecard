@@ -134,6 +134,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   async function addTransactions(incoming: Transaction[], sourceFormat: 'csv' | 'pdf' = 'csv') {
     if (!ready) throw new Error('Please wait for your workspace to finish loading.');
+    // Matches the server's limit per upload, so a long export gets plain words instead of a raw check error.
+    if (incoming.length > 5000) throw new Error(`This file has ${incoming.length.toLocaleString('en-CA')} transactions. You can add up to 5,000 at a time. Download a shorter date range from your bank and upload each part.`);
     const rows = incoming.map(t => ({ ...t, category: rules[t.merchant] ?? t.category }));
     const merged = deduplicate(transactions, rows);
     if (user && merged.length > transactions.length) {

@@ -7,7 +7,10 @@ import { moneyProfileSchema, type MoneyProfile } from '@/domain/profile';
 import { transactionCapError } from '@/domain/limits';
 import { categories, currencies, excluded, savedCategory, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
-const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+// A real calendar date (no 2026-02-30 or 2026-13-01), and a real month (01-12).
+const isCalendarDate = (value: string) => { const d = new Date(`${value}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value; };
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDate, 'Not a real date.');
+const monthSchema = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/);
 const moneySchema = z.number().int().safe();
 const categorySchema = z.enum(categories);
 const currencySchema = z.enum(currencies);
@@ -42,7 +45,7 @@ const commitmentSchema = z.object({
   savings: moneySchema.nonnegative(),
   difficulty: z.enum(['Easy', 'Moderate', 'Hard']),
   metric: z.enum(['count', 'spend']),
-  startedMonth: z.string().regex(/^\d{4}-\d{2}$/),
+  startedMonth: monthSchema,
   currency: currencySchema.optional(),
   merchant: z.string().max(250).optional(),
   strategy: strategySchema.optional(),
@@ -50,7 +53,7 @@ const commitmentSchema = z.object({
   sample: z.boolean().optional(),
 });
 const scorecardSchema = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}$/),
+  month: monthSchema,
   goal: goalSchema,
   saved: moneySchema,
   cumulative: moneySchema,

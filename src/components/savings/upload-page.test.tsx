@@ -164,7 +164,7 @@ describe('Upload screen', () => {
   });
 
   // BUG (PP-011): over 5,000 rows the server's input check fails and its raw JSON issue list is shown as the error.
-  it.skip('explains the 5,000-row limit in plain words', async () => {
+  it('explains the 5,000-row limit in plain words', async () => {
     await mount();
     upload('five-years.csv', bigCsv);
     await confirm();

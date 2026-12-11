@@ -73,7 +73,7 @@ describe('Saving transactions: input check', () => {
     expect(JSON.stringify(parsed)).not.toContain('user-b');
   });
   // Input-check gap (low): the date pattern checks the shape only, so impossible days pass here and are refused later by the database with a generic error.
-  it.skip('rejects impossible calendar dates', () => {
+  it('rejects impossible calendar dates', () => {
     for (const date of ['2026-02-30', '2026-13-01', '2026-00-10']) expect(ok([{ ...transaction, date }])).toBe(false);
   });
 });
@@ -132,7 +132,7 @@ describe('Monthly check-in: input check', () => {
     expect(accepts(savings.saveScorecardFn, { ...scorecard, ...change })).toBe(false);
   });
   // Input-check gap (low): the month pattern checks the shape only; "2026-13" passes here and the database refuses it with a generic error.
-  it.skip('rejects an impossible month', () => {
+  it('rejects an impossible month', () => {
     expect(accepts(savings.saveScorecardFn, { ...scorecard, month: '2026-13' })).toBe(false);
   });
 });
