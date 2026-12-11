@@ -50,6 +50,7 @@ export function PrivacyPage() {
         <li><strong>Delete my account</strong> in Settings removes all of the above and your account itself. This can't be undone.</li>
         <li>Your money profile can also be deleted on its own from the <Link to="/profile" className="text-primary underline underline-offset-2">Your money profile</Link> page.</li>
       </ul>
+      <p>Saved data stays in your account until you clear it or delete your account. We don't delete it on our own schedule.</p>
     </Section>
     <Section title="Where the app runs">
       <p>Pocketplan is built and hosted with <strong>Lovable</strong>. Account data is stored by Supabase. When you ask for a written report, the summary you approve is processed by OpenAI through Lovable’s AI gateway. Lovable also keeps basic visit statistics and technical error reports for the site; Pocketplan doesn’t send it your statements or transactions. These providers process data to run the service.</p>
@@ -83,6 +84,9 @@ export function TermsPage() {
     </Section>
     <Section title="The service">
       <p>We work to keep Pocketplan available and accurate, but it is provided “as is”, without warranties. We may change or stop features. To the extent the law allows, we aren't liable for decisions you make based on the app or for indirect losses.</p>
+    </Section>
+    <Section title="Which laws apply">
+      <p>These terms are governed by the laws of Canada and of the province or territory where you live. Nothing in them takes away rights you have under consumer protection law.</p>
     </Section>
     <Section title="Privacy">
       <p>How we handle your data is explained in the <Link to="/privacy" className="text-primary underline underline-offset-2">Privacy policy</Link>.</p>
