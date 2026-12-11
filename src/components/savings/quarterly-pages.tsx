@@ -72,12 +72,12 @@ export function QuarterlyReportPage() {
   const quarterStart = `${r.quarter.first}-01`;
   const activeCommitments = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency && !isChallenge(c));
 
-  if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="YOUR QUARTERLY REPORT" title="Three months. One clear plan." description="Upload statements or load samples to begin." /><EmptyState /></>;
+  if (!w.analysis.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="YOUR QUARTERLY REPORT" title="Three months. One clear plan." description="Upload statements or load samples to begin." /><EmptyState /></>;
 
   return <>
     <PageHeader eyebrow={`${w.currency} · ROLLING THREE-MONTH REPORT`} title="Your quarter, fully accounted for." description={`${quarterName(r.quarter.first, r.quarter.last)} · Exact figures come from your transactions; alternatives are clearly labelled estimates.`} upload />
     <CoverageNote />
-    <LocationPanel transactions={w.transactions} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} homeArea={w.profile?.homeArea ?? null} noCar={w.profile?.answers.transport === 'transit-pass' || w.profile?.answers.transport === 'neither'} />
+    <LocationPanel transactions={w.analysis} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} homeArea={w.profile?.homeArea ?? null} noCar={w.profile?.answers.transport === 'transit-pass' || w.profile?.answers.transport === 'neither'} />
     {r.mostlyUnsorted && <div className="info-banner" role="status"><Info size={17} /><span>Much of your spending isn't sorted yet — <Link to="/transactions">fix categories on Transactions</Link> for a better plan.</span></div>}
     <NarrativeReport report={r} city={city} places={nearbyPlaces ?? []} profile={w.profile} />
     <div className="report-tabs" role="tablist" aria-label="Quarterly report sections">{[
@@ -122,7 +122,7 @@ export function QuarterlyCommitmentsPage() {
   const w = useWorkspace();
   const r = useReport();
   const active = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency && !isChallenge(c));
-  if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="LESS PRESSURE. MORE FOLLOW-THROUGH." title="Small promises to yourself." description="Choose up to three quarterly suggestions." /><EmptyState /></>;
+  if (!w.analysis.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="LESS PRESSURE. MORE FOLLOW-THROUGH." title="Small promises to yourself." description="Choose up to three quarterly suggestions." /><EmptyState /></>;
   return <><PageHeader eyebrow={`${w.currency} · ${quarterName(r.quarter.first, r.quarter.last)}`} title="Turn a suggestion into a target." description="Pick up to three changes. Your next monthly check-in measures the same merchant and currency." />
     <CoverageNote />
     <div className="commitment-summary"><span><CheckCircle2 size={20} /><strong>{active.length} of 3</strong> commitments chosen</span><span><strong>{money(active.reduce((sum, c) => sum + c.savings, 0), w.currency)}</strong> potential monthly savings</span></div>

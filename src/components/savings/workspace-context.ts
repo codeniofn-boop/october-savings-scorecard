@@ -6,6 +6,8 @@ import type { SavedScorecard, SavedSuggestionReview, ScorecardResult } from '@/l
 
 export interface Workspace {
   transactions: Transaction[];
+  /** Same rows with received e-Transfers netted against sent ones; for reports, never for saving or the Transactions list. */
+  analysis: Transaction[];
   goal: Goal;
   commitments: Commitment[];
   scorecards: SavedScorecard[];

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode }
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { addMonths, buildReport, deduplicate, parseCSV, type Transaction, type Goal, type Commitment, type Category, type Currency } from '@/domain/engine';
+import { netPersonalTransfers } from '@/domain/transfers';
 import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } from '@/domain/quarterly';
 import { useAuth } from './auth';
 import { WorkspaceContext as Context } from './workspace-context';
@@ -300,8 +301,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const activeCommitments = commitments.filter(c => (c.currency ?? 'USD') === currency);
   const firstCommitmentMonth = activeCommitments.map(c => c.startedMonth).sort()[0];
 
+  const analysis = useMemo(() => netPersonalTransfers(transactions), [transactions]);
   return <Context.Provider value={{
     transactions,
+    analysis,
     goal,
     commitments,
     scorecards,
@@ -334,7 +337,7 @@ export function useWorkspace() {
 }
 
 export function useReport() {
-  const { transactions, goal, reviews, profile } = useWorkspace();
+  const { analysis: transactions, goal, reviews, profile } = useWorkspace();
   // Building the quarter is the heaviest work on most pages; only redo it when its inputs change.
   return useMemo(() => {
     const quarter = quarterForTransactions(transactions, goal.currency);

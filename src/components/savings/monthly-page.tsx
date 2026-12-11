@@ -39,19 +39,19 @@ function downloadReminder(day: number) {
 
 export function MonthlyCheckInPage() {
   const w = useWorkspace();
-  const months = useMemo(() => statementMonths(w.transactions, w.currency), [w.transactions, w.currency]);
+  const months = useMemo(() => statementMonths(w.analysis, w.currency), [w.analysis, w.currency]);
   const [chosen, setChosen] = useState('');
   const month = months.includes(chosen) ? chosen : months.at(-1) ?? '';
 
-  const comparison = useMemo(() => month ? compareMonth(w.transactions, w.currency, month) : null, [w.transactions, w.currency, month]);
-  const trend = useMemo(() => month ? monthlyTrend(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month]);
-  const results = useMemo(() => month ? checkInCommitments(w.transactions, w.commitments, w.goal, month) : [], [w.transactions, w.commitments, w.goal, month]);
+  const comparison = useMemo(() => month ? compareMonth(w.analysis, w.currency, month) : null, [w.analysis, w.currency, month]);
+  const trend = useMemo(() => month ? monthlyTrend(w.analysis, w.currency, month) : [], [w.analysis, w.currency, month]);
+  const results = useMemo(() => month ? checkInCommitments(w.analysis, w.commitments, w.goal, month) : [], [w.analysis, w.commitments, w.goal, month]);
   const savedCheckIns = useMemo(() => w.scorecards.filter(s => (s.currency ?? 'USD') === w.currency), [w.scorecards, w.currency]);
   const existing = savedCheckIns.find(s => s.month === month);
   const commitmentResults = results.filter(r => !isChallenge(r));
   const challengeResult = results.find(isChallenge);
   const latestMonth = months.length ? months[months.length - 1] : null;
-  const challengeIdeas = useMemo(() => month && month === latestMonth ? suggestChallenges(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month, latestMonth]);
+  const challengeIdeas = useMemo(() => month && month === latestMonth ? suggestChallenges(w.analysis, w.currency, month) : [], [w.analysis, w.currency, month, latestMonth]);
   const nextMonth = challengeIdeas[0]?.startedMonth ?? null;
   const chosenChallenge = nextMonth ? w.commitments.find(c => isChallenge(c) && (c.currency ?? 'USD') === w.currency && c.startedMonth.slice(0, 7) === nextMonth) : undefined;
   const completedChallenges = challengesCompleted(savedCheckIns);
@@ -74,8 +74,8 @@ export function MonthlyCheckInPage() {
   const adjustment = checkInAdjustment(results);
   const current = validTyped === null ? null : { saved: validTyped, cumulative: progress.saved, projected: progress.projected ? `${progress.projected}-01` : null, adjustment, results };
   const isSaved = Boolean(existing && current && scorecardKey(month, existing) === scorecardKey(month, current));
-  const alerts = useMemo(() => month ? monthAlerts(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month]);
-  const bills = useMemo(() => month ? upcomingBills(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month]);
+  const alerts = useMemo(() => month ? monthAlerts(w.analysis, w.currency, month) : [], [w.analysis, w.currency, month]);
+  const bills = useMemo(() => month ? upcomingBills(w.analysis, w.currency, month) : [], [w.analysis, w.currency, month]);
   const [extra, setExtra] = useState(5000);
   const whatIf = goalWhatIf(w.goal, checkIns, month, extra);
   const [reminderDay, setReminderDay] = useState(3);

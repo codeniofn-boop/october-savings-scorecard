@@ -13,7 +13,7 @@ const list = (value: string) => value.split(',').map(v => v.trim()).filter(Boole
 
 export function ProfilePage() {
   const w = useWorkspace();
-  const rows = useMemo(() => w.transactions.filter(t => t.currency === w.currency), [w.transactions, w.currency]);
+  const rows = useMemo(() => w.analysis.filter(t => t.currency === w.currency), [w.analysis, w.currency]);
   const areas = useMemo(() => detectAreas(rows), [rows]);
   const habits = useMemo(() => detectHabits(rows, w.currency), [rows, w.currency]);
   const [editing, setEditing] = useState(!w.profile);
