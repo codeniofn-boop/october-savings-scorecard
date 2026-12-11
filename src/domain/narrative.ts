@@ -11,16 +11,18 @@ export const aiStoreLimit = 15;
 // Reject sensitive strings at the server boundary; never redact after consent.
 export const safeName = z.string().trim().min(1).max(120).refine(value => !/@|\b[A-Z]\d[A-Z][ -]?\d[A-Z]\d\b|\b\d{5}(?:-\d{4})?\b|(?:\d[ -]?){9,19}|\[masked\]/i.test(value), 'Private details are not allowed');
 const cents = z.number().int().safe().nonnegative();
+/** Most list items one report request may carry: far above a real quarter (the report itself uses the top 5 actions and 3 sentences a category), small enough to keep AI requests bounded. */
+export const narrativeLimits = { merchants: 400, suggestions: 200, flags: 200, places: 25 } as const;
 const category = z.enum(categories);
 export const narrativeInputSchema = z.object({
   quarter: z.object({ first: z.string().regex(/^\d{4}-\d{2}$/), last: z.string().regex(/^\d{4}-\d{2}$/), currency: z.enum(currencies) }).strict(),
   categoryTotals: z.array(z.object({ category, totalCents: cents, monthlyAverageCents: cents }).strict()).min(1).max(13),
-  merchantTotals: z.array(z.object({ merchant: safeName, category, totalCents: cents, monthlyAverageCents: cents }).strict()).max(1000),
-  suggestions: z.array(z.object({ id: z.string().regex(/^action-\d+$/), merchant: safeName, category, strategy: z.enum(['cancel','reduce','switch-store','switch-plan','negotiate','loyalty','avoid-fees','timing-bulk']), monthlyCents: cents, yearlyCents: cents, monthlyLowCents: cents, monthlyHighCents: cents, yearlyLowCents: cents, yearlyHighCents: cents, confidence: z.enum(['exact','published price','estimate range']), effort: z.enum(['Easy','Moderate','Hard']), rank: z.number().int().positive(), alternative: safeName.nullable() }).strict()).max(1000),
-  spendingFlags: z.array(z.object({ type: z.enum(['price-increase','duplicate-subscription','after-payday-spike','frequent-small-purchases']), merchant: safeName.nullable(), category: category.nullable(), monthlyCents: cents, yearlyCents: cents }).strict()).max(1000),
+  merchantTotals: z.array(z.object({ merchant: safeName, category, totalCents: cents, monthlyAverageCents: cents }).strict()).max(narrativeLimits.merchants),
+  suggestions: z.array(z.object({ id: z.string().regex(/^action-\d{1,3}$/), merchant: safeName, category, strategy: z.enum(['cancel','reduce','switch-store','switch-plan','negotiate','loyalty','avoid-fees','timing-bulk']), monthlyCents: cents, yearlyCents: cents, monthlyLowCents: cents, monthlyHighCents: cents, yearlyLowCents: cents, yearlyHighCents: cents, confidence: z.enum(['exact','published price','estimate range']), effort: z.enum(['Easy','Moderate','Hard']), rank: z.number().int().positive().max(narrativeLimits.suggestions), alternative: safeName.nullable() }).strict()).max(narrativeLimits.suggestions),
+  spendingFlags: z.array(z.object({ type: z.enum(['price-increase','duplicate-subscription','after-payday-spike','frequent-small-purchases']), merchant: safeName.nullable(), category: category.nullable(), monthlyCents: cents, yearlyCents: cents }).strict()).max(narrativeLimits.flags),
   city: safeName.nullable(),
   profile: z.object({ homeArea: safeName.refine(v => !/^(?:[A-Z]\d[A-Z]|\d{3}) area\b/i.test(v.trim()), 'Postal areas are not allowed').nullable(), householdSize: z.number().int().min(1).max(12).nullable(), transport: z.enum(['car','transit-pass','both','neither']).nullable() }).strict().optional(),
-  nearbyPlaces: z.array(z.object({ name: safeName, kind: z.enum(['gas','groceries','gym','coffee','pharmacy']), distanceKm: z.number().finite().nonnegative().max(5), usuallyCheaper: z.boolean(), priceStatus: z.literal('check current price') }).strict()).max(500),
+  nearbyPlaces: z.array(z.object({ name: safeName, kind: z.enum(['gas','groceries','gym','coffee','pharmacy']), distanceKm: z.number().finite().nonnegative().max(5), usuallyCheaper: z.boolean(), priceStatus: z.literal('check current price') }).strict()).max(narrativeLimits.places),
 }).strict();
 export type NarrativeInput = z.infer<typeof narrativeInputSchema>;
 const cleanedName = (name: string) => safeName.safeParse(name).success ? storeName(name.trim()) : 'Private merchant';
@@ -37,17 +39,19 @@ export function narrativeInput(report: QuarterlyReport, city: string | null, pla
   // Health and other sensitive places (clinics, pharmacies, places of worship) are never named to the AI.
   const merchantName = (value:string, category?:string|null) => category === 'health' || sensitivePattern.test(value) ? 'Private merchant' : cleanedName(value);
   // Send only the stores the report can use: the biggest few plus any a suggestion or pattern names.
-  const named = new Set([...report.suggestions.map(s => s.merchant), ...report.findings.flatMap(f => f.merchant ? [f.merchant] : [])]);
+  // A very large quarter keeps only its best-ranked suggestions and costliest patterns (both lists arrive sorted).
+  const suggestions = report.suggestions.slice(0, narrativeLimits.suggestions), findings = report.findings.slice(0, narrativeLimits.flags);
+  const named = new Set([...suggestions.map(s => s.merchant), ...findings.flatMap(f => f.merchant ? [f.merchant] : [])]);
   const biggest = new Set([...report.merchantGroups].sort((a, b) => b.total - a.total).slice(0, aiStoreLimit).map(m => m.merchant));
   return narrativeInputSchema.parse({
     quarter: { first: report.quarter.first, last: report.quarter.last, currency: report.currency },
     categoryTotals: report.categoryCoverage.map(c => ({ category: c.category, totalCents: c.total, monthlyAverageCents: c.monthlyAverage })),
     // Use normalized merchant identities, never display names sourced from descriptions.
-    merchantTotals: report.merchantGroups.filter(m => named.has(m.merchant) || biggest.has(m.merchant)).map(m => ({ merchant: merchantName(m.merchant, m.category), category: m.category, totalCents: m.total, monthlyAverageCents: m.monthlyAverage })),
-    suggestions: report.suggestions.map((s, index) => ({ id: `action-${index + 1}`, merchant: merchantName(s.merchant, s.category), category: s.category, strategy: s.strategy, monthlyCents: s.savings, yearlyCents: s.yearlySavings, monthlyLowCents: s.monthlyLow, monthlyHighCents: s.monthlyHigh, yearlyLowCents: s.yearlyLow, yearlyHighCents: s.yearlyHigh, confidence: s.confidence, effort: s.difficulty, rank: index + 1, alternative: s.alternative ? cleanedName(s.alternative) : null })),
-    spendingFlags: report.findings.map(f => ({ type: f.type, merchant: f.merchant ? merchantName(f.merchant, f.category) : null, category: f.category ?? null, monthlyCents: f.monthlyCost, yearlyCents: f.yearlyCost })),
+    merchantTotals: report.merchantGroups.filter(m => named.has(m.merchant) || biggest.has(m.merchant)).slice(0, narrativeLimits.merchants).map(m => ({ merchant: merchantName(m.merchant, m.category), category: m.category, totalCents: m.total, monthlyAverageCents: m.monthlyAverage })),
+    suggestions: suggestions.map((s, index) => ({ id: `action-${index + 1}`, merchant: merchantName(s.merchant, s.category), category: s.category, strategy: s.strategy, monthlyCents: s.savings, yearlyCents: s.yearlySavings, monthlyLowCents: s.monthlyLow, monthlyHighCents: s.monthlyHigh, yearlyLowCents: s.yearlyLow, yearlyHighCents: s.yearlyHigh, confidence: s.confidence, effort: s.difficulty, rank: index + 1, alternative: s.alternative ? cleanedName(s.alternative) : null })),
+    spendingFlags: findings.map(f => ({ type: f.type, merchant: f.merchant ? merchantName(f.merchant, f.category) : null, category: f.category ?? null, monthlyCents: f.monthlyCost, yearlyCents: f.yearlyCost })),
     city: city && safeName.safeParse(city).success ? city : null,
-    nearbyPlaces: places.filter(p => safeName.safeParse(p.name).success).map(p => ({ name: p.name, kind: p.kind, distanceKm: p.distanceKm, usuallyCheaper: p.usuallyCheaper, priceStatus: 'check current price' })),
+    nearbyPlaces: places.filter(p => safeName.safeParse(p.name).success).slice(0, narrativeLimits.places).map(p => ({ name: p.name, kind: p.kind, distanceKm: p.distanceKm, usuallyCheaper: p.usuallyCheaper, priceStatus: 'check current price' })),
   });
 }
 export function reportIsSample(transactions: Transaction[], input: NarrativeInput) {

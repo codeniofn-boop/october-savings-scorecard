@@ -2,6 +2,12 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { narrativeInputSchema, validateNarrative, type NarrativeInput, type NarrativeReport } from '@/domain/narrative';
+import { createSlidingWindowLimiter, reportDailyLimit, reportLimitMessage, reportWindowMs } from '@/domain/limits';
+
+// Daily AI report limit per account. quarterly_narratives keeps one row per quarter (upserted), so its rows updated in the
+// last 24 hours undercount rewrites of the same quarter; this in-memory count catches those. Weakness: memory is per
+// server instance and lost on restart, so across instances an account can exceed the limit by rewriting one quarter.
+const reportLimiter = /* @__PURE__ */ createSlidingWindowLimiter({ limit:reportDailyLimit, windowMs:reportWindowMs });
 
 const keySchema = z.object({ quarterStart:z.string().regex(/^\d{4}-\d{2}-01$/), currency:z.enum(['CAD','USD']) }).strict();
 export interface SavedNarrative { input:NarrativeInput; report:NarrativeReport; source:'ai'|'template'; updatedAt:string; saved:boolean; fallbackReason?:string|null }
@@ -28,6 +34,8 @@ export const writeNarrativeFn = createServerFn({ method:'POST' })
       const saved = row ? readSaved(row) : null;
       if (saved) return saved;
     }
+    const { count:recent } = await context.supabase.from('quarterly_narratives').select('id',{count:'exact',head:true}).eq('user_id',context.userId).gte('updated_at',new Date(Date.now()-reportWindowMs).toISOString());
+    if (!reportLimiter.take(context.userId,recent ?? 0)) throw new Error(reportLimitMessage);
     const { generateNarrative } = await import('@/lib/narrative.server');
     const { report,source,fallbackReason } = await generateNarrative(input);
     const { data:origins,error:originError } = await context.supabase.from('transactions').select('is_sample').eq('user_id',context.userId).eq('currency',input.quarter.currency).eq('excluded',false).gte('transaction_date',quarterStart).lt('transaction_date',new Date(Date.UTC(Number(input.quarter.last.slice(0,4)),Number(input.quarter.last.slice(5,7)),1)).toISOString().slice(0,10)).range(0,9999);

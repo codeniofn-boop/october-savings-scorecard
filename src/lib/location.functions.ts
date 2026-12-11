@@ -2,10 +2,23 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { searchNearbyPlaces } from '@/lib/overpass';
 import { areaFromAddress } from '@/domain/location';
+import { clientAddress, coordinatesSchema, createSlidingWindowLimiter, locationLookupLimit, locationQuerySchema, locationWindowMs, tooManySearchesMessage } from '@/domain/limits';
+import { getRequest } from '@tanstack/react-start/server';
+
+// Signed-out sample visitors may search too (product choice), so OpenStreetMap lookups are limited per visitor address.
+// Best effort only: the count lives in this server instance's memory, so each instance (and each restart) keeps its own,
+// and visitors sharing one address (an office, a phone network) share one allowance.
+const lookups = /* @__PURE__ */ createSlidingWindowLimiter({ limit: locationLookupLimit, windowMs: locationWindowMs });
+function allowLookup() {
+  let headers: Headers | undefined;
+  try { headers = getRequest()?.headers; } catch { headers = undefined; }
+  return lookups.take(clientAddress(headers));
+}
 
 export const findLocationFn = createServerFn({ method: 'POST' })
-  .validator(z.object({ query: z.string().trim().min(2).max(80), country: z.enum(['ca', 'us']) }))
+  .validator(locationQuerySchema)
   .handler(async ({ data }) => {
+    if (!allowLookup()) return { location: null, error: tooManySearchesMessage };
     // Only the explicitly submitted city/postal code goes to OSM, never statements.
     const params = new URLSearchParams({ q: data.query, countrycodes: data.country, format: 'jsonv2', limit: '1', addressdetails: '1' });
     try {
@@ -25,13 +38,14 @@ export const findLocationFn = createServerFn({ method: 'POST' })
   });
 
 export const nearbyPlacesFn = createServerFn({ method: 'POST' })
-  .validator(z.object({ lat: z.number().min(-85).max(85), lon: z.number().min(-180).max(180), kind: z.enum(['groceries', 'gas', 'gym', 'coffee', 'pharmacy']) }))
-  .handler(async ({ data }) => searchNearbyPlaces(data, data.kind));
+  .validator(coordinatesSchema.extend({ kind: z.enum(['groceries', 'gas', 'gym', 'coffee', 'pharmacy']) }))
+  .handler(async ({ data }) => allowLookup() ? searchNearbyPlaces(data, data.kind) : { places: [], overpassServer: null, cached: false, error: tooManySearchesMessage });
 
 // "Use my current location": the rounded (~1 km) point becomes a town name such as "Toronto, ON". Only the rounded point is sent to OpenStreetMap.
 export const areaFromCoordinatesFn = createServerFn({ method: 'POST' })
-  .validator(z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) }))
+  .validator(coordinatesSchema)
   .handler(async ({ data }) => {
+    if (!allowLookup()) return { area: null, error: tooManySearchesMessage };
     const lat = Math.round(data.lat * 100) / 100, lon = Math.round(data.lon * 100) / 100;
     const params = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', zoom: '10', addressdetails: '1' });
     try {
