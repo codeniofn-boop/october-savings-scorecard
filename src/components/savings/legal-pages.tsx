@@ -94,7 +94,7 @@ export function TermsPage() {
 }
 
 const faqs: Array<[string, ReactNode]> = [
-  ['How do I get started?', <>Click <strong>Upload statements</strong> and choose a CSV or PDF export from your bank, or click <strong>Try with sample data</strong> to look around first. Three months of statements give the best report.</>],
+  ['How do I get started?', <>Click <strong>Upload statements</strong> and choose a CSV, OFX/QFX or PDF download from your bank, or click <strong>Try with sample data</strong> to look around first. Three months of statements give the best report.</>],
   ['Which files work?', <>CSV exports from most Canadian and US banks work best. PDF statements from RBC, TD, Scotiabank, BMO and CIBC, for bank accounts and credit cards, in English or French, should work too, as long as they're the PDF your bank gives you (not a scan or a photo). Always check the preview before adding: if dates or amounts look wrong, use a CSV export from your online banking instead.</>],
   ['Are my statements uploaded?', <>No. They're read on your device. If you're signed in, only the transactions you add are saved, with card and account numbers removed.</>],
   ['Why do I need an account?', <>You don't, to try it. Without an account, everything disappears when you refresh. An account keeps your plan, goal and progress.</>],

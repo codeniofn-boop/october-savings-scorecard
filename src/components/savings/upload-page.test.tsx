@@ -52,7 +52,7 @@ async function mount() {
 function upload(name: string, content: string, size?: number) {
   const file = new File([content], name, { type: name.endsWith('.csv') ? 'text/csv' : 'application/octet-stream' });
   if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
-  fireEvent.change(screen.getByLabelText('Choose statement files (CSV or PDF)'), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText('Choose statement files (CSV, OFX/QFX or PDF)'), { target: { files: [file] } });
 }
 
 const rows = () => screen.getByLabelText('Workspace rows').textContent;
@@ -101,6 +101,18 @@ describe('Upload screen', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
+  it('previews a Quicken (QFX) download and adds it like a CSV', async () => {
+    await mount();
+    upload('chequing.qfx', 'OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>CAD<BANKACCTFROM><ACCTID>5678901234</BANKACCTFROM><BANKTRANLIST>\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260902<TRNAMT>-82.15<FITID>1<NAME>LOBLAWS TORONTO</STMTTRN>\n<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260905<TRNAMT>2500.00<FITID>2<NAME>PAYROLL DEPOSIT ACME</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>');
+    expect(await screen.findByText(/2 transactions found\./)).toBeInTheDocument();
+    expect(screen.getByText('Bank download (OFX/QFX)')).toBeInTheDocument();
+    expect(previewRows()).toEqual([['2026-09-02', 'LOBLAWS TORONTO', '-$82.15'], ['2026-09-05', 'PAYROLL DEPOSIT ACME', '$2,500.00']]);
+    await confirm();
+    expect(await screen.findByText('2 new transactions added.')).toBeInTheDocument();
+    expect(savedBatches()[0]!.map(t => [t.date, t.amount])).toEqual([['2026-09-02', -8215], ['2026-09-05', 250000]]);
+    expect(JSON.stringify(savedBatches()[0])).not.toContain('5678901234');
+  });
+
   it('adds nothing when the review is cancelled', async () => {
     await mount();
     upload('september.csv', signedCsv);
@@ -123,10 +135,10 @@ describe('Upload screen', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it.each(['statement.xlsx', 'statement.txt', 'statement.ofx', 'statement'])('refuses an unsupported file (%s) kindly and adds nothing', async name => {
+  it.each(['statement.xlsx', 'statement.txt', 'statement'])('refuses an unsupported file (%s) kindly and adds nothing', async name => {
     await mount();
     upload(name, signedCsv);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('That file type isn’t supported. Choose a CSV export or a PDF statement from your bank.'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('That file type isn’t supported. Choose a CSV, OFX/QFX or PDF download from your bank.'));
     expect(screen.queryByRole('table')).toBeNull();
     expect(rows()).toBe('0');
   });
