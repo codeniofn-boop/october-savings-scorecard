@@ -15,6 +15,7 @@ import { loadNarrativeFn, writeNarrativeFn, type SavedNarrative } from '@/lib/na
 import { useAuth } from './auth';
 import { NarrativePreview } from './narrative-preview';
 import { formatNarrativeText } from '@/domain/narrative-grounding';
+import { reportLimitMessage } from '@/domain/limits';
 
 /** Plain-English reason the AI version wasn't used; the raw code stays in the saved record for support. */
 export function fallbackMessage(reason: string) {
@@ -39,6 +40,7 @@ function NarrativeWriter({ input,signedIn,owner,profile,reliable }: { input:Narr
   const [preview,setPreview] = useState<NarrativeInput|null>(null);
   const [busy,setBusy] = useState(false);
   const [local,setLocal] = useState<SavedNarrative|null>(null);
+  const [limited,setLimited] = useState(false);
   const latest = local ?? stored;
   const rendered = latest?.report ?? templateNarrative(input);
   const source = latest?.source ?? 'template';
@@ -49,11 +51,13 @@ function NarrativeWriter({ input,signedIn,owner,profile,reliable }: { input:Narr
   async function confirm() {
     if (!shared || busy || !signedIn) return;
     const approved = shared;
-    setPreview(null); setBusy(true);
+    setPreview(null); setBusy(true); setLimited(false);
     try {
       const saved = await write({data:{input:approved,consent:true,rewrite:Boolean(latest)}});
       setLocal(saved); client.setQueryData(key,saved);
-    } catch {
+    } catch (error) {
+      // The daily AI limit keeps whatever report is already showing.
+      if (error instanceof Error && error.message === reportLimitMessage) { setLimited(true); return; }
       setLocal({input:approved,report:templateNarrative(approved),source:'template',updatedAt:new Date().toISOString(),saved:false,fallbackReason:'gateway_error:request_failed'});
     } finally { setBusy(false); }
   }
@@ -61,6 +65,7 @@ function NarrativeWriter({ input,signedIn,owner,profile,reliable }: { input:Narr
     <div className="section-heading"><h2 className="flex items-center gap-2"><FileText size={19}/>Your quarterly money-saving plan</h2><Button variant="outline" disabled={busy || !reliable} onClick={()=>setPreview(input)}>{latest ? <RotateCcw/> : <Sparkles/>}{latest ? 'Rewrite' : 'Write my savings report'}</Button></div>
     {!reliable && <p className="text-xs text-muted-foreground my-3">AI writing is switched off until your statements cover a full calendar month, because the monthly figures aren’t reliable yet.</p>}
     {busy && <p role="status" className="text-sm text-muted-foreground my-3">Writing from your approved numbers…</p>}
+    {limited && <p role="alert" className="text-sm my-3">{reportLimitMessage}</p>}
     <p className="text-xs text-muted-foreground my-3">{source === 'ai' ? 'Written by AI and fact-checked against your numbers' : 'Written from your numbers'}{latest?.saved ? ' · Saved to your account' : ''}</p>
     {signedIn && latest?.source === 'template' && latest.fallbackReason && <p className="text-xs text-muted-foreground" data-testid="fallback-reason">{fallbackMessage(latest.fallbackReason)}</p>}
     {latest && !latest.saved && signedIn && <p className="text-xs text-muted-foreground">This report is available here but could not be saved to your account.</p>}

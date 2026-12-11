@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
 import { moneyProfileSchema, type MoneyProfile } from '@/domain/profile';
+import { transactionCapError } from '@/domain/limits';
 import { categories, currencies, excluded, savedCategory, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -234,6 +235,11 @@ export const saveTransactionsFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .validator(z.object({ transactions: z.array(transactionSchema).min(1).max(5000), sourceFormat: z.enum(['csv', 'pdf', 'sample']) }))
   .handler(async ({ data, context }) => {
+    // Per-account storage cap, checked before anything is written. Two uploads at once can both pass the check.
+    const { count: stored, error: countError } = await context.supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('user_id', context.userId);
+    if (countError) throw new Error('Your transactions could not be saved.');
+    const capError = transactionCapError(stored ?? 0, data.transactions.length);
+    if (capError) throw new Error(capError);
     const dates = data.transactions.map(t => t.date).sort();
     const { error: importError } = await context.supabase.from('imports').insert({
       user_id: context.userId,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildQuarterlyReport } from './quarterly';
-import { narrativeInput, narrativeInputSchema, templateNarrative, validateNarrative, narrativeRequest, reportIsSample, type NarrativeInput } from './narrative';
+import { narrativeInput, narrativeInputSchema, narrativeLimits, templateNarrative, validateNarrative, narrativeRequest, reportIsSample, type NarrativeInput } from './narrative';
 import type { Transaction } from './engine';
 import { formatNarrativeText, reportMoney, storeName } from './narrative-grounding';
 const goal = { name:'Goal',amount:100000,date:'2027-01-01',income:null,startingSavings:0,currency:'CAD' as const };
@@ -207,5 +207,32 @@ describe('What the AI summary leaves out',()=>{
     expect(input.merchantTotals.length).toBeLessThanOrEqual(aiStoreLimit+named.size);
     expect(input.merchantTotals.length).toBeLessThan(30);
     for(const name of named) expect(input.merchantTotals.some(m=>m.merchant===name)).toBe(true);
+  });
+});
+
+describe('Size limits on what one report request can carry',()=>{
+  const many=<T,>(n:number,item:(i:number)=>T)=>Array.from({length:n},(_,i)=>item(i));
+  it('rejects oversized lists and ids at the server boundary',()=>{
+    const input=fixtureInput(), place=input.nearbyPlaces[0]!, suggestion=input.suggestions[0]!, flag={type:'price-increase' as const,merchant:'Loblaws',category:'groceries' as const,monthlyCents:100,yearlyCents:1200};
+    expect(narrativeLimits).toEqual({merchants:400,suggestions:200,flags:200,places:25});
+    expect(narrativeInputSchema.safeParse({...input,nearbyPlaces:many(25,()=>place)}).success).toBe(true);
+    expect(narrativeInputSchema.safeParse({...input,nearbyPlaces:many(26,()=>place)}).success).toBe(false);
+    expect(narrativeInputSchema.safeParse({...input,suggestions:many(200,i=>({...suggestion,id:`action-${i+1}`,rank:i+1}))}).success).toBe(true);
+    expect(narrativeInputSchema.safeParse({...input,suggestions:many(201,i=>({...suggestion,id:`action-${i+1}`,rank:i+1}))}).success).toBe(false);
+    expect(narrativeInputSchema.safeParse({...input,spendingFlags:many(201,()=>flag)}).success).toBe(false);
+    expect(narrativeInputSchema.safeParse({...input,merchantTotals:many(401,()=>input.merchantTotals[0]!)}).success).toBe(false);
+    expect(narrativeInputSchema.safeParse({...input,suggestions:[{...suggestion,id:`action-${'9'.repeat(40)}`}]}).success).toBe(false);
+  });
+  it('sends a very large quarter trimmed to the best-ranked suggestions instead of failing',()=>{
+    // 260 cafés, each visited three times in every month: one "one fewer trip" suggestion each.
+    const name=(i:number)=>`cafe ${String.fromCharCode(97+Math.floor(i/26)%26)}${String.fromCharCode(97+i%26)}`;
+    const visits:Transaction[]=many(260,i=>i).flatMap(i=>['2026-01','2026-02','2026-03'].flatMap(month=>['01','12','24'].map(day=>({id:`${i}-${month}-${day}`,date:`${month}-${day}`,merchant:name(i),description:name(i).toUpperCase(),amount:-(1000+i*10),currency:'CAD' as const,category:'dining' as const,excluded:false,sample:false}))));
+    const report=buildQuarterlyReport(visits,goal);
+    expect(report.suggestions.length).toBeGreaterThan(narrativeLimits.suggestions);
+    const sent=narrativeInput(report,null,many(30,i=>({id:`node/${i}`,name:`Cafe ${i}`,kind:'coffee' as const,lat:43,lon:-79,address:'',distanceKm:1,url:'https://www.openstreetmap.org/node/1',usuallyCheaper:false})));
+    expect(sent.suggestions).toHaveLength(narrativeLimits.suggestions);
+    expect(sent.suggestions.map(s=>s.merchant).slice(0,5)).toEqual(report.suggestions.slice(0,5).map(s=>storeName(s.merchant)));
+    expect(sent.nearbyPlaces).toHaveLength(narrativeLimits.places);
+    expect(sent.merchantTotals.length).toBeLessThanOrEqual(narrativeLimits.merchants);
   });
 });

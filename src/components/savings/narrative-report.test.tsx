@@ -74,6 +74,18 @@ describe('Opt-in quarterly writing',()=>{
     expect(write).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+  it('shows the daily AI report limit and keeps the saved report',async()=>{
+    const input=narrativeInput(report,'Toronto',[]);
+    const saved={input,report:templateNarrative(input),source:'ai',saved:true,updatedAt:'2026-12-10T04:40:00Z',fallbackReason:null};
+    read.mockResolvedValue(saved);
+    write.mockRejectedValue(new Error("You've written 10 reports today. Try again tomorrow."));
+    mount();
+    fireEvent.click(await screen.findByRole('button',{name:'Rewrite'}));
+    fireEvent.click(screen.getByRole('button',{name:'Send approved data and write'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent("You've written 10 reports today. Try again tomorrow.");
+    expect(screen.getByText(/Written by AI and fact-checked/)).toBeInTheDocument();
+    expect(screen.queryByTestId('fallback-reason')).toBeNull();
+  });
   it('shows the fallback reason to the signed-in owner',async()=>{
     const input=narrativeInput(report,null,[]);
     read.mockResolvedValue({input,report:templateNarrative(input),source:'template',saved:true,updatedAt:'2026-12-10T04:40:00Z',fallbackReason:'bad_json'});

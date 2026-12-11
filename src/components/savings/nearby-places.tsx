@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { defaultLocationCountry, detectUsualCity, gasSavings, type Coordinates, type NearbyPlace, type PlaceKind } from '@/domain/location';
 import { money, type Currency, type Transaction } from '@/domain/engine';
 import { findLocationFn, nearbyPlacesFn } from '@/lib/location.functions';
+import { tooManySearchesMessage } from '@/domain/limits';
 import { countryForArea } from '@/domain/profile';
 
 const kinds: Record<PlaceKind, string> = { groceries: 'Grocery stores', gas: 'Gas stations', gym: 'Gyms', coffee: 'Coffee shops', pharmacy: 'Pharmacies' };
@@ -68,7 +69,7 @@ export function LocationPanel({ transactions, currency, onPlaces, onCity, homeAr
     try {
       const result = await nearby({ data: { lat: origin.lat, lon: origin.lon, kind: selectedKind } });
       if (id !== runId.current) return;
-      if (result.error) { setError(loadFailure(selectedKind)); return; }
+      if (result.error) { setError(result.error === tooManySearchesMessage ? result.error : loadFailure(selectedKind)); return; }
       results.current.set(key, { expiresAt: Date.now() + 24 * 60 * 60 * 1000, places: result.places });
       setPlaces(result.places); setSearched(true); publishResults(origin);
     } catch {

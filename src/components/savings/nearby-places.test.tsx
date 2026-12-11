@@ -37,6 +37,14 @@ describe('Location country selection', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load gas stations right now — try again");
     expect(screen.queryByText('No gas stations in this area')).not.toBeInTheDocument();
   });
+  it('shows the search limit instead of a generic failure', async () => {
+    locate.mockResolvedValue({ location: { lat: 43.6532, lon: -79.3832, label: 'Toronto, Ontario' }, error: null });
+    nearby.mockResolvedValue({ places: [], overpassServer: null, cached: false, error: 'Too many searches. Try again in a few minutes.' });
+    render(<LocationPanel transactions={[]} currency="CAD" onPlaces={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('City or postal code'), { target: { value: 'Toronto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find nearby places' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many searches. Try again in a few minutes.');
+  });
   it('searches on type selection and instantly reuses each location/type result', async () => {
     locate.mockResolvedValue({ location: { lat: 43.6532, lon: -79.3832, label: 'Toronto, Ontario' }, error: null });
     nearby.mockResolvedValue({ places: [], error: null });
