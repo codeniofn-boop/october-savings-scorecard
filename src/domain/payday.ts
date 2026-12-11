@@ -5,7 +5,7 @@ const shiftMonth = (month: string, by: number) => { const d = new Date(`${month}
 /** One after-payday rule shared by the Spending report and the money profile: flexible spending in the five days from each deposit versus an even daily pace. Fixed bills (rent, utilities, subscriptions, fees) are left out: paying rent on payday is not a habit. */
 export function afterPaydaySpending(rows: Pick<Transaction, 'id' | 'date' | 'amount' | 'category'>[], first: string, last: string) {
   const windowDays = new Set<string>();
-  for (const payday of rows.filter(t => t.amount > 0).map(t => t.date)) {
+  for (const payday of rows.filter(t => t.amount > 0 && t.category === 'income').map(t => t.date)) {
     for (let offset = 0; offset < 5; offset++) {
       const date = new Date(`${payday}T00:00:00Z`);
       date.setUTCDate(date.getUTCDate() + offset);

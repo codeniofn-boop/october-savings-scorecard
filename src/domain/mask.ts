@@ -1,1 +1,1 @@
-export const maskSensitive = (s: string) => s.replace(/\b(?:\d[ -]?){9,19}\b/g, '[masked]');
+export const maskSensitive = (s: string) => s.replace(/\b\d(?:[ -]?\d){8,18}\b/g, '[masked]');

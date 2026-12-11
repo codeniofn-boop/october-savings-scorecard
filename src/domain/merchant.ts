@@ -29,7 +29,8 @@ const regions = new Set([...provinces, ...states]);
 
 export function cleanMerchant(description: string): string {
   const raw = maskSensitive(description).toUpperCase().replace(processorPrefix, ' ')
-    .replace(/HELP\.UBER\.COM/g, ' ').replace(/\bhttps?:\/\/\S+|\bwww\.\S+|\b\S+\.(?:COM|CA|NET|ORG)\S*/g, ' ')
+    .replace(/HELP\.UBER\.COM/g, ' ')// Web-address names keep the store: "AMAZON.CA" -> AMAZON, "WWW.COSTCO.CA/X" -> COSTCO.
+    .replace(/\bhttps?:\/\//g, ' ').replace(/\bWWW\./g, ' ').replace(/\b([A-Z0-9-]+)(?:\.[A-Z0-9-]+)*\.(?:COM|CA|NET|ORG)\b\S*/g, ' $1 ')
     .replace(/[*/]/g, ' ');
   if (personToPerson.test(raw)) return personalTransfer;
   const brand = brands.find(([pattern]) => pattern.test(raw));

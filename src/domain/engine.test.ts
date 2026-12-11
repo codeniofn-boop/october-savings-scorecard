@@ -18,7 +18,7 @@ describe('Local statement parsing and privacy',()=>{
  it('rejects invalid numeric text',()=>{expect(parseAmount('12 dollars')).toBeNull();expect(parseAmount('12.333')).toBeNull();});
  it('parses parentheses and separators in integer cents',()=>{expect(parseAmount('($1,234.56)')).toBe(-123456);});
  it('supports two-digit years without using local timezone',()=>{expect(parseDate('12/31/26')).toBe('2026-12-31');});
- it('masks full card and account numbers before parsed transactions are stored',()=>{const result=parseCSV('Date,Description,Amount\n2026-07-01,Card 4111 1111 1111 1111 Cafe,-12');expect(result.transactions[0]?.description).toBe('Card [masked]Cafe');expect(JSON.stringify(result.transactions)).not.toContain('4111');expect(maskSensitive('Account 123456789012')).toBe('Account [masked]');});
+ it('masks full card and account numbers before parsed transactions are stored',()=>{const result=parseCSV('Date,Description,Amount\n2026-07-01,Card 4111 1111 1111 1111 Cafe,-12');expect(result.transactions[0]?.description).toBe('Card [masked] Cafe');expect(JSON.stringify(result.transactions)).not.toContain('4111');expect(maskSensitive('Account 123456789012')).toBe('Account [masked]');});
  it('categorizes unmatched merchants as other',()=>{expect(categorize('Local Studio')).toBe('other');});
  it('categorizes Canadian Metro grocery spending separately from transit',()=>{expect(categorize('Metro Ontario')).toBe('groceries');expect(categorize('TTC transit')).toBe('transport');});
  it('excludes own transfers and credit card payments',()=>{expect(excluded('Transfer to own savings')).toBe(true);expect(excluded('Credit card payment')).toBe(true);expect(excluded('Neighborhood Coffee')).toBe(false);});

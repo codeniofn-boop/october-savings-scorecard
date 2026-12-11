@@ -110,6 +110,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       toast.error('Your saved workspace could not be loaded. Please try again.');
     });
     return () => { live = false; };
+    // Reload only when the signed-in account changes (user.id), not when the user object is refreshed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, user?.id, loadSaved]);
 
   async function loadSamples(fourth = false) {
@@ -340,11 +342,6 @@ export function useReport() {
     const report = buildQuarterlyReport(transactions, goal, activeReviews);
     return profile ? { ...report, suggestions: filterSuggestions(report.suggestions, profile.answers) } : report;
   }, [transactions, goal, reviews, profile]);
-}
-
-export function useLegacyReport() {
-  const { transactions, goal } = useWorkspace();
-  return useMemo(() => buildReport(transactions, goal), [transactions, goal]);
 }
 
 export function nextCommitmentMonth(lastQuarterMonth: string) {

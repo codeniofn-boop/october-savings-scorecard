@@ -83,7 +83,9 @@ export function LocationPanel({ transactions, currency, onPlaces, onCity, homeAr
     const areaCountry = countryForArea(homeArea);
     setQuery(homeArea); setCountry(areaCountry);
     void run(homeArea, areaCountry);
-  });
+    // run() is recreated every render; the ref above makes this fire once per home area.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeArea, location, busy]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     await run(query, country);

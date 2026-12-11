@@ -1,6 +1,6 @@
 // Monthly check-in: one month compared with your usual, commitments, and confirmed savings.
 // Pure and browser-safe; all money in integer cents.
-import { addMonths, monthsBetween, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction } from './engine';
+import { addMonths, monthsBetween, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction, isIncome } from './engine';
 
 import { incompleteMonths } from './coverage';
 
@@ -36,7 +36,7 @@ export function compareMonth(transactions: Transaction[], currency: Currency, mo
   const usualMonths = statementMonths(transactions, currency).filter(m => m < month && !partial.has(m)).slice(-3);
   const spentIn = (m: string, category?: Category) => spendingRows(rows).filter(t => monthOf(t) === m && (!category || t.category === category)).reduce((sum, t) => sum - t.amount, 0);
   const average = (category?: Category) => usualMonths.length ? Math.round(usualMonths.reduce((sum, m) => sum + spentIn(m, category), 0) / usualMonths.length) : null;
-  const incomeRows = rows.filter(t => monthOf(t) === month && !t.excluded && t.amount > 0);
+  const incomeRows = rows.filter(t => monthOf(t) === month && !t.excluded && isIncome(t));
   const seen = new Set(spendingRows(rows).filter(t => monthOf(t) === month || usualMonths.includes(monthOf(t))).map(t => t.category));
   const categories = [...seen].map(category => {
     const thisMonth = spentIn(month, category);
