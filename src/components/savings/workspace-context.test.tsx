@@ -27,10 +27,13 @@ describe('Shared savings contexts', () => {
   });
 
   it('keeps loaded workspace state available when a consumer rerenders', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('Date,Description,Amount\n2026-09-01,Groceries,-10.00')));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(`Date,Description,Amount\n2026-0${/2026-(\d+)-/.exec(String(url))?.[1] ?? 9}-01,Groceries,-10.00`)));
     const { result, rerender } = renderHook(() => useWorkspace(), { wrapper: Providers });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.ready).toBe(true);
+    // Signed-out visitors start empty (they see the front page) until they choose the sample.
+    expect(result.current.transactions).toHaveLength(0);
+    await act(async () => { await result.current.loadSamples(); });
     expect(result.current.transactions).toHaveLength(3);
     act(() => result.current.setCurrency('CAD'));
     rerender();

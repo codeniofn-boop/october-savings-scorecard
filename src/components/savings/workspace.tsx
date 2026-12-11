@@ -78,17 +78,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setRules({});
     setProfile(null);
     if (!user) {
-      readSamples().then(rows => {
-        if (!live) return;
-        setTransactions(rows);
-        setCurrency(preferredCurrency(rows));
-        setReady(true);
-      }).catch(() => {
-        if (!live) return;
-        setTransactions([]);
-        setReady(true);
-        toast.error('Could not load the sample workspace.');
-      });
+      // New, signed-out visitors start empty and see the front page; the sample is one click away.
+      setTransactions([]);
+      setReady(true);
       return () => { live = false; };
     }
     loadSaved().then(saved => {
