@@ -36,7 +36,9 @@ const refundStore = (description: string) => description.replace(new RegExp(refu
 export const isIncome = (t: { amount: number; category: Category }) => t.amount > 0 && t.category === 'income';
 export function savedCategory(description: string, amountCents: number, stored: Category): Category { return (amountCents < 0 && personToPerson.test(description)) ? categorize(description) : stored === 'income' && isRefund(description, amountCents) ? categorize(refundStore(description)) : stored; }
 // Own-account transfers and card payments are excluded; e-Transfers to people (rent, splitting bills) are real spending.
-export function excluded(description: string) { return !personToPerson.test(description) && /\btransfer\b|credit card payment|card autopay|\bpayment\b[\s-]*(?:received[\s-]*)?(?:-\s*)?thank you|paiement\s*-?\s*merci|^payment from\b/i.test(description); }
+// Paying a credit card from chequing by bill payment ("Bill payment - RBC VISA", "BILL PMT MASTERCARD BMO"): the purchases are already on the card statement.
+const cardBillPayment = /\b(?:bill\s*(?:payment|pmt|pymt)|pre-?\s?authori[sz]ed\s+(?:debit|payment|pmt)|misc\.?\s+(?:payment|pmt)|online\s+banking\s+payment)\b.*\b(?:visa|master\s?card|amex|american\s+express|capital\s+one|credit\s+card)\b/i;
+export function excluded(description: string) { return !personToPerson.test(description) && (cardBillPayment.test(description) || /\btransfer\b|credit card payment|card autopay|\bpayment\b[\s-]*(?:received[\s-]*)?(?:-\s*)?thank you|paiement\s*-?\s*merci|^payment from\b/i.test(description)); }
 const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const fullMonthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 export function parseDate(input: string, order: 'MDY' | 'DMY' = 'MDY'): string | null {

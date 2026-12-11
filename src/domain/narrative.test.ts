@@ -236,3 +236,18 @@ describe('Size limits on what one report request can carry',()=>{
     expect(sent.merchantTotals.length).toBeLessThanOrEqual(narrativeLimits.merchants);
   });
 });
+
+import { narrativeVocabulary } from './narrative';
+describe('Built-in plan wording for plan switches', () => {
+  it('names each cheaper plan, so two suggestions for the same company never read the same', () => {
+    const csv = 'Date,Description,Amount\n2026-08-03,PRE-AUTHORIZED DEBIT ROGERS,-95.00\n2026-09-03,Bill payment - ROGERS,-95.00\n2026-09-15,PAYROLL DEPOSIT,2100.00\n';
+    const report = buildQuarterlyReport(parseCSV(csv, undefined, false, 'CAD').transactions, { name: 'CAD buffer', amount: 100000, date: '2027-01-01', income: null, startingSavings: 0, currency: 'CAD' });
+    const input = narrativeInput(report, null, []);
+    const plans = input.suggestions.filter(s => s.strategy === 'switch-plan');
+    expect(plans.length).toBeGreaterThan(1);
+    const texts = plans.map(s => narrativeVocabulary(input).actionText.get(s.id)![0]!);
+    expect(new Set(texts).size).toBe(texts.length);
+    plans.forEach((s, i) => expect(texts[i]).toContain(s.alternative!));
+    expect(validateNarrative(templateNarrative(input), input)).toEqual(templateNarrative(input));
+  });
+});

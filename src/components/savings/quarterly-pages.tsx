@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { estimatesReviewed } from '@/domain/quarterly';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, Check, CheckCircle2, ChevronDown, Info, Pencil, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Info, Pencil, Plus, Printer, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { categoryLabels, money } from '@/domain/engine';
 import { strategyLabels, suggestionRangeText, suggestionToCommitment, type QuarterSuggestion, type SpendingFinding } from '@/domain/quarterly';
@@ -76,13 +76,15 @@ export function QuarterlyReportPage() {
 
   if (!w.analysis.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="YOUR QUARTERLY REPORT" title="Three months. One clear plan." description="Upload statements or load samples to begin." /><EmptyState /></>;
 
-  return <>
+  return <div className="quarterly-print">
+    <div className="print-only report-print-header"><strong>Pocketplan spending report</strong><span>{quarterName(r.quarter.first, r.quarter.last)} · {w.currency} · Made {new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
     <PageHeader eyebrow={`${w.currency} · ROLLING THREE-MONTH REPORT`} title="Your quarter, fully accounted for." description={`${quarterName(r.quarter.first, r.quarter.last)} · Exact figures come from your transactions; alternatives are clearly labelled estimates.`} upload />
+    <div className="report-print-bar no-print"><span>Saves what’s on screen: the written plan and the open tab.</span><Button type="button" variant="outline" size="sm" onClick={() => { document.querySelectorAll<HTMLDetailsElement>('.quarterly-print details').forEach(d => { d.open = true; }); window.print(); }}><Printer />Save as PDF</Button></div>
     <CoverageNote />
-    <LocationPanel transactions={w.analysis} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} homeArea={w.profile?.homeArea ?? null} noCar={w.profile?.answers.transport === 'transit-pass' || w.profile?.answers.transport === 'neither'} />
+    <div className="no-print"><LocationPanel transactions={w.analysis} currency={w.currency} onPlaces={setNearbyPlaces} onCity={setCity} homeArea={w.profile?.homeArea ?? null} noCar={w.profile?.answers.transport === 'transit-pass' || w.profile?.answers.transport === 'neither'} /></div>
     {r.mostlyUnsorted && <div className="info-banner" role="status"><Info size={17} /><span>Much of your spending isn't sorted yet — <Link to="/transactions">fix categories on Transactions</Link> for a better plan.</span></div>}
     <NarrativeReport report={r} city={city} places={nearbyPlaces ?? []} profile={w.profile} />
-    <div className="report-tabs" role="tablist" aria-label="Quarterly report sections">{[
+    <div className="report-tabs no-print" role="tablist" aria-label="Quarterly report sections">{[
       ['suggestions', 'Ranked suggestions'], ['merchants', 'Stores'], ['categories', 'By category'], ['findings', 'Worth a look'], ['comparison', 'Previous quarter'],
     ].map(([id, label]) => <Button key={id} role="tab" aria-selected={tab === id} variant="ghost" className={tab === id ? 'selected' : ''} onClick={() => setTab(id ?? 'suggestions')}>{label}</Button>)}</div>
 
@@ -113,7 +115,8 @@ export function QuarterlyReportPage() {
 
     {tab === 'comparison' && <section className="report-section"><h2>Compared with {quarterName(r.comparison.quarter.first, r.comparison.quarter.last)}</h2><p>Months without a statement count as $0.</p><div className="report-summary"><div><span>Previous quarter</span><strong>{money(r.comparison.spending, w.currency)}</strong></div><div><span>Current quarter</span><strong>{money(r.quarterSpending, w.currency)}</strong></div><div><span>Change</span><strong className={r.comparison.spendingChange <= 0 ? 'positive' : ''}>{r.comparison.spendingChange > 0 ? '+' : ''}{money(r.comparison.spendingChange, w.currency)}</strong></div></div><div className="table-scroll"><table><thead><tr><th>Merchant</th><th>Previous</th><th>Current</th><th>Trips before → now</th><th className="text-right">Change</th></tr></thead><tbody>{r.comparison.merchants.map(group => <tr key={group.key}><td><strong>{group.name}</strong></td><td>{money(group.previous, w.currency)}</td><td>{money(group.current, w.currency)}</td><td>{group.previousTrips} → {group.currentTrips}</td><td className="amount-cell">{group.change > 0 ? '+' : ''}{money(group.change, w.currency)}</td></tr>)}</tbody></table></div></section>}
     <p className="subtle-note">All calculations run on your device. Nothing is sent to an AI service unless you choose Write my savings report, which sends only the summary you review, to an OpenAI model through Lovable’s AI gateway. Estimates are not guarantees.</p>
-  </>;
+    <p className="print-only report-print-footer">Made with Pocketplan from your own statements. Estimates are not guarantees. Informational only, not financial advice.</p>
+  </div>;
 }
 
 function FindingCard({ finding }: { finding: SpendingFinding }) {

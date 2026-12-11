@@ -14,6 +14,7 @@ const brands: [RegExp, string][] = [
   [/\bMC\s*DONALD'?\s*S?\b/, 'mcdonald s'],
   [/\bDOOR\s*DASH\b|\bDD\s*\*\s*DOORDASH\b/, 'doordash'],
   [/\bPRESTO\b/, 'presto'],
+  [/\bSHOPPERS\s+DRUG\b/, 'shoppers drug mart'],
   [/\bCOMPASS\b.*\b(?:VANCOUVER|BC|TRANSLINK)\b|\bTRANSLINK\b/, 'compass'],
 ];
 /** Money sent to or received from a person: Interac e-Transfer ("E-TRANSFER", "E-TRF", "E-TFR"), Zelle, Venmo, Cash App.
@@ -22,13 +23,15 @@ export const personToPerson = /\bE-?\s?(?:TRANSFER|TRF|TFR)\b|\bZELLE\b|\bVENMO\
 /** One merchant for every person-to-person payment, so the other person's name is never used as a store name. */
 export const personalTransfer = 'personal transfers';
 // Payment processors put their own code before the real store name: "SQ *BLUE BOTTLE", "PAYPAL *STEAMGAMES".
+// Words banks put before the company on bills and automatic payments, and BMO's two-letter codes ("[DN]", "[CW]").
+const bankPrefix = /^\s*(?:\[[A-Z]{2}\]\s*|(?:BILL\s+(?:PAYMENT|PMT|PYMT)|MISC\.?\s+(?:PAYMENT|PMT)|PRE-?\s?AUTHORI[SZ]ED\s+(?:DEBIT|PAYMENT|PMT)|AUTOMATIC\s+(?:PAYMENT|DEBIT)|AUTO\s?PAY(?:MENT)?)\b\s*[-:]?\s*)+/;
 const processorPrefix = /^\s*(?:SQ|TST|SP|PAYPAL|PP|CKO|ZTL|PY|IC|BT|DD|GOOGLE|APPLE\.COM\/BILL)\s*\*\s*/;
 const months = /^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)$/;
 const leading = new Set(['ONLINE', 'POS', 'IDP', 'PURCHASE', 'DEBIT', 'CARD', 'PAYMENT']);
 const regions = new Set([...provinces, ...states]);
 
 export function cleanMerchant(description: string): string {
-  const raw = maskSensitive(description).toUpperCase().replace(processorPrefix, ' ')
+  const raw = maskSensitive(description).toUpperCase().replace(bankPrefix, ' ').replace(processorPrefix, ' ')
     .replace(/HELP\.UBER\.COM/g, ' ')// Web-address names keep the store: "AMAZON.CA" -> AMAZON, "WWW.COSTCO.CA/X" -> COSTCO.
     .replace(/\bhttps?:\/\//g, ' ').replace(/\bWWW\./g, ' ').replace(/\b([A-Z0-9-]+)(?:\.[A-Z0-9-]+)*\.(?:COM|CA|NET|ORG)\b\S*/g, ' $1 ')
     .replace(/[*/]/g, ' ');

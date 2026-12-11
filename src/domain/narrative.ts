@@ -72,7 +72,7 @@ export function narrativeVocabulary(input: NarrativeInput) {
     cancel: `Cancel ${s.merchant}`,
     reduce: `Cut back a little at ${s.merchant}`,
     'switch-store': s.alternative ? `Try ${s.alternative} instead of ${s.merchant} when it suits you` : `Try a cheaper option than ${s.merchant}`,
-    'switch-plan': `Look for a cheaper plan with ${s.merchant}`,
+    'switch-plan': s.alternative ? `Compare ${s.alternative} with your ${s.merchant} plan` : `Look for a cheaper plan with ${s.merchant}`,
     negotiate: `Shop around, or ask ${s.merchant} for a better rate`,
     loyalty: `Use ${s.alternative ?? 'a rewards program'} when you shop at ${s.merchant}`,
     'avoid-fees': `Avoid another ${s.merchant.toLowerCase()}`,
