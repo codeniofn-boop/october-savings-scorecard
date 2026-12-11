@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { displayMerchantName } from './merchant';
 import { money, exactMoney, savedCategory, parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
-const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true).transactions;
+const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true,'CAD').transactions;
 const base=[...sample(7),...sample(8),...sample(9)];
-const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000,currency:'USD'};
+const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000,currency:'CAD'};
 const report=buildReport(base,goal);
 const mapping:Mapping={date:'Date',description:'Description',amount:'Amount',debit:'',credit:'',dateOrder:'DMY',expensePositive:false};
 describe('Local statement parsing and privacy',()=>{
- it('detects the signed amount CSV layout',()=>{const result=parseCSV(readFileSync('public/samples/2026-7-signed.csv','utf8'));expect(result.needsMapping).toBe(false);expect(result.transactions).toHaveLength(62);expect(result.transactions[0]?.amount).toBe(210000);});
+ it('detects the signed amount CSV layout',()=>{const result=parseCSV(readFileSync('public/samples/2026-7-signed.csv','utf8'));expect(result.needsMapping).toBe(false);expect(result.transactions).toHaveLength(63);expect(result.transactions[0]?.amount).toBe(250000);});
  it('detects separate debit and credit columns with matching totals',()=>{const result=parseCSV(readFileSync('public/samples/2026-7-split.csv','utf8'));expect(result.needsMapping).toBe(false);expect(result.transactions.map(t=>t.amount)).toEqual(sample(7).map(t=>t.amount));});
  it('asks for mapping rather than guessing missing columns',()=>{expect(parseCSV('When,What,Value\n2026-07-01,Cafe,12').needsMapping).toBe(true);});
  it('asks for confirmation on ambiguous day and month order',()=>{expect(parseCSV('Date,Description,Amount\n01/02/2026,Cafe,-12').needsMapping).toBe(true);});
@@ -24,40 +24,40 @@ describe('Local statement parsing and privacy',()=>{
  it('excludes own transfers and credit card payments',()=>{expect(excluded('Transfer to own savings')).toBe(true);expect(excluded('Credit card payment')).toBe(true);expect(excluded('Neighborhood Coffee')).toBe(false);});
 });
 describe('De-duplication and recurring charges',()=>{
- it('removes overlapping uploads by deterministic occurrence-aware ID',()=>{expect(deduplicate(base,sample(7))).toHaveLength(187);});
+ it('removes overlapping uploads by deterministic occurrence-aware ID',()=>{expect(deduplicate(base,sample(7))).toHaveLength(191);});
  it('retains two genuinely identical rows within one statement',()=>{const rows=parseCSV('Date,Description,Amount\n2026-07-01,Cafe,-12\n2026-07-01,Cafe,-12').transactions;expect(rows).toHaveLength(2);expect(rows[0]?.id).not.toBe(rows[1]?.id);expect(deduplicate(rows,rows)).toHaveLength(2);});
- it('detects a recurring subscription price increase of $4.50',()=>{const netflix=recurringCharges(base).find(c=>c.merchant==='netflix');expect(netflix?.increase).toBe(450);expect(netflix?.amount).toBe(1999);expect(netflix?.months).toBe(3);});
+ it('detects a recurring subscription price increase of $2.00',()=>{const netflix=recurringCharges(base).find(c=>c.merchant==='netflix');expect(netflix?.increase).toBe(200);expect(netflix?.amount).toBe(2099);expect(netflix?.months).toBe(3);});
  it('flags Spotify charged twice in September',()=>{expect(recurringCharges(base).find(c=>c.merchant==='spotify')?.duplicate).toBe(true);});
- it('does not label frequent coffee purchases as monthly bills',()=>{expect(recurringCharges(base).some(c=>c.merchant==='neighborhood coffee')).toBe(false);});
+ it('does not label frequent coffee purchases as monthly bills',()=>{expect(recurringCharges(base).some(c=>c.merchant==='ossington coffee roasters'||c.merchant==='tim hortons')).toBe(false);});
 });
 describe('Exact sample report calculations',()=>{
  it('averages three calendar months',()=>{expect(report.months).toBe(3);expect(monthsBetween('2026-07','2026-09')).toBe(3);});
- it('computes average income of $4,200',()=>expect(report.income).toBe(420000));
- it('excludes $650 per month in transfers and payments from spending',()=>{expect(report.spending).toBe(345264);expect(report.leftover).toBe(74736);});
- it('calculates each month independently',()=>expect(report.monthly.map(m=>m.saved)).toEqual([75252,75252,73703]));
- it('applies income override consistently in report and monthly savings',()=>{const r=buildReport(base,{...goal,income:500000});expect(r.income).toBe(500000);expect(r.leftover).toBe(154736);expect(r.monthly[0]?.saved).toBe(155252);});
- it('splits fixed and flexible categories with concrete totals',()=>{expect(report.fixed).toBe(171564);expect(report.flexible).toBe(173700);expect(report.byCategory.find(c=>c.category==='housing')?.monthly).toBe(145000);});
- it('finds the amount required for the goal and remaining monthly gap',()=>{expect(report.required).toBe(97143);expect(report.gap).toBe(22407);});
- it('finds purchases under $15, not including $15',()=>{expect(report.smallMonthly).toBe(9265);expect(report.smallCount).toBe(13);});
- it('counts payday windows once even if deposits overlap',()=>expect(report.afterPayday).toBe(217950));
- it('calculates fees and interest',()=>expect(report.fees).toBe(2500));
- it('calculates spending by weekday in UTC',()=>{expect(report.weekday.find(d=>d.name==='Sun')?.total).toBe(78666);});
- it('reports category month-over-month change',()=>{expect(report.categoryChanges.find(c=>c.category==='subscriptions')?.change).toBe(1549);});
- it('ranks top merchants by total and frequency separately',()=>{expect(report.topMerchants[0]?.name).toBe('Oak Street Rent');expect(report.topMerchants[0]?.total).toBe(435000);expect(report.frequentMerchants[0]?.count).toBe(42);});
- it('suggests reducing dining from 26 to 13 purchases, saving $261.50',()=>{const dining=report.plan.find(c=>c.id==='dining');expect(dining?.baseline).toBe(26);expect(dining?.target).toBe(13);expect(dining?.savings).toBe(26150);});
- it('limits ranked savings suggestions to 3–5 and checks whether they close the gap',()=>{expect(report.plan).toHaveLength(5);expect(report.planSavings).toBe(48216);expect(report.leftover+report.planSavings).toBeGreaterThanOrEqual(report.required);expect(report.projected).toBe('2027-03-01');});
+ it('computes average income of $5,010: two $2,500 paydays a month and one $30 e-Transfer back',()=>expect(report.income).toBe(501000));
+ it('excludes $750 per month in transfers and payments from spending',()=>{expect(report.spending).toBe(426760);expect(report.leftover).toBe(74240);});
+ it('calculates each month independently',()=>expect(report.monthly.map(m=>m.saved)).toEqual([74251,76838,71631]));
+ it('applies income override consistently in report and monthly savings',()=>{const r=buildReport(base,{...goal,income:600000});expect(r.income).toBe(600000);expect(r.leftover).toBe(173240);expect(r.monthly[0]?.saved).toBe(174251);});
+ it('splits fixed and flexible categories with concrete totals',()=>{expect(report.fixed).toBe(244419);expect(report.flexible).toBe(182339);expect(report.byCategory.find(c=>c.category==='housing')?.monthly).toBe(215000);});
+ it('finds the amount required for the goal and remaining monthly gap',()=>{expect(report.required).toBe(97143);expect(report.gap).toBe(22903);});
+ it('finds purchases under $15, not including $15',()=>{expect(report.smallMonthly).toBe(9437);expect(report.smallCount).toBe(14);});
+ it('counts payday windows once even if deposits overlap',()=>expect(report.afterPayday).toBe(327555));
+ it('calculates fees and interest',()=>expect(report.fees).toBe(1695));
+ it('calculates spending by weekday in UTC',()=>{expect(report.weekday.find(d=>d.name==='Sun')?.total).toBe(34449);});
+ it('reports category month-over-month change',()=>{expect(report.categoryChanges.find(c=>c.category==='subscriptions')?.change).toBe(1399);});
+ it('ranks top merchants by total and frequency separately',()=>{expect(report.topMerchants[0]?.name).toBe('e-Transfers and personal payments');expect(report.topMerchants[0]?.total).toBe(658750);expect(report.frequentMerchants[0]?.name).toBe('DoorDash');expect(report.frequentMerchants[0]?.count).toBe(30);});
+ it('suggests reducing dining from 26 to 13 purchases, saving $265.04',()=>{const dining=report.plan.find(c=>c.id==='dining');expect(dining?.baseline).toBe(26);expect(dining?.target).toBe(13);expect(dining?.savings).toBe(26504);});
+ it('limits ranked savings suggestions to 3–5 and checks whether they close the gap',()=>{expect(report.plan).toHaveLength(5);expect(report.planSavings).toBe(48018);expect(report.leftover+report.planSavings).toBeGreaterThanOrEqual(report.required);expect(report.projected).toBe('2027-03-01');});
  it('does not project a date when there is no positive savings capacity',()=>{const r=buildReport(base,{...goal,income:1});expect(r.projected).toBeNull();});
  it('handles year rollover when calculating projected dates',()=>expect(addMonths('2026-12',2)).toBe('2027-02-01'));
 });
 describe('October commitment scorecard',()=>{
- const commitments=report.plan.slice(0,3).map(c=>({...c,startedMonth:'2026-10'}));const score=scoreCommitments([...base,...sample(10)],commitments,goal,'2026-10');
+ const commitments=report.plan.slice(0,3).map(c=>({...c,currency:'CAD' as const,startedMonth:'2026-10'}));const score=scoreCommitments([...base,...sample(10)],commitments,goal,'2026-10');
  it('marks dining partly met with 19 purchases against target 13',()=>{expect(score.results.find(c=>c.id==='dining')?.actual).toBe(19);expect(score.results.find(c=>c.id==='dining')?.status).toBe('partly met');});
  it('marks shopping met with 3 purchases against target 4',()=>{expect(score.results.find(c=>c.id==='shopping')?.actual).toBe(3);expect(score.results.find(c=>c.id==='shopping')?.status).toBe('met');});
  it('marks transport missed with 8 purchases against target 5',()=>{expect(score.results.find(c=>c.id==='transport')?.actual).toBe(8);expect(score.results.find(c=>c.id==='transport')?.status).toBe('missed');});
- it('calculates actual savings rather than estimated commitment savings',()=>expect(score.saved).toBe(117802));
- it('adds actual savings since starting to starting balance',()=>expect(score.cumulative).toBe(237802));
+ it('calculates actual savings rather than estimated commitment savings',()=>expect(score.saved).toBe(124573));
+ it('adds actual savings since starting to starting balance',()=>expect(score.cumulative).toBe(244573));
  it('updates goal projection using actual monthly savings',()=>expect(score.projected).toBe('2027-03-01'));
- it('compares monetary commitment targets with actual category spend',()=>{const fee=report.plan.find(c=>c.id==='fees');if(!fee)throw new Error('Missing fee commitment');const actual=scoreCommitments([...base,...sample(10)],[{...fee,startedMonth:'2026-10'}],goal,'2026-10');expect(actual.results[0]?.actual).toBe(0);expect(actual.results[0]?.status).toBe('met');});
+ it('compares monetary commitment targets with actual category spend',()=>{const fee=report.plan.find(c=>c.id==='fees');if(!fee)throw new Error('Missing fee commitment');const actual=scoreCommitments([...base,...sample(10)],[{...fee,currency:'CAD',startedMonth:'2026-10'}],goal,'2026-10');expect(actual.results[0]?.actual).toBe(0);expect(actual.results[0]?.status).toBe('met');});
 });
 
 describe('Canadian statement merchants', () => {
@@ -207,7 +207,7 @@ describe('Credit card files that show purchases as positive numbers (PP-005)',()
   });
   it('imports every sample statement exactly as before, with no question',()=>{
     for (const month of [7,8,9,10]) for (const kind of ['signed','split']) { const r=parseCSV(readFileSync(`public/samples/2026-${month}-${kind}.csv`,'utf8')); expect(r.positivePurchases).toBe(false); expect(r.needsMapping).toBe(false); expect(r.noHeader).toBe(false); }
-    const july=parseCSV(readFileSync('public/samples/2026-7-signed.csv','utf8'));expect(july.transactions).toHaveLength(62);expect(july.mapping.expensePositive).toBe(false);expect(july.transactions.map(t=>t.amount)).toEqual(sample(7).map(t=>t.amount));
+    const july=parseCSV(readFileSync('public/samples/2026-7-signed.csv','utf8'));expect(july.transactions).toHaveLength(63);expect(july.mapping.expensePositive).toBe(false);expect(july.transactions.map(t=>t.amount)).toEqual(sample(7).map(t=>t.amount));
   });
 });
 
@@ -235,4 +235,8 @@ describe('CSV files with no header row (PP-006)',()=>{
     const r=parseCSV('2026-09-02,LOBLAWS 1029,82.10\n2026-09-03,TIM HORTONS,4.25\n2026-09-05,AMAZON.CA,35.99\n',undefined,false,'CAD');
     expect(r.noHeader).toBe(true);expect(r.positivePurchases).toBe(true);expect(r.transactions.map(t=>t.amount)).toEqual([-8210,-425,-3599]);
   });
+});
+
+describe('Brand spellings in the Canadian sample',()=>{
+  it('shows GoodLife Fitness with its own capitals',()=>{expect(displayMerchantName('goodlife fitness','subscriptions')).toBe('GoodLife Fitness');});
 });
