@@ -115,3 +115,23 @@
 .checkin-extras button{border:1px solid var(--border);background:var(--card);border-radius:99px;padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer;}
 .checkin-extras button[aria-pressed=true]{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary);}
 .checkin-whatif{font-size:13px !important;color:var(--foreground) !important;margin-top:14px !important;}
+
+/* Printable monthly report ("Save as PDF") */
+.print-only{display:none;}
+@media print{
+  @page{margin:16mm 14mm;}
+  html,body{background:#fff !important;}
+  .sidebar,.topbar,.app-footer,.mobile-menu,.mobile-scrim,.no-print,[data-sonner-toaster]{display:none !important;}
+  .print-only{display:block;}
+  .main-column{margin-left:0 !important;}
+  .main-content{padding:0 !important;max-width:none !important;animation:none !important;opacity:1 !important;transform:none !important;}
+  .page-heading{display:none !important;}
+  .report-print-header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px;font-size:11px;}
+  .report-print-header strong{font-size:20px;}
+  .report-print-footer{margin-top:18px;padding-top:8px;border-top:1px solid #999;font-size:9px;color:#444;}
+  .summary-card,.checkin-alerts,.report-narrative{box-shadow:none !important;break-inside:avoid;}
+  .report-section{break-inside:avoid;padding:14px 0 !important;}
+  .checkin-trend{height:120px;}
+  .checkin-history button{color:#000;text-decoration:none;}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}

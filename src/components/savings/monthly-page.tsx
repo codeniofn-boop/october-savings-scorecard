@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Eye, Info, Target, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Eye, Info, Printer, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { categoryLabels, exactMoney, money, scorecardKey } from '@/domain/engine';
@@ -86,8 +86,10 @@ export function MonthlyCheckInPage() {
   const difference = comparison.usual === null ? null : comparison.spending - comparison.usual;
 
   return <><PageHeader eyebrow={`${w.currency} · ONE MONTH AT A TIME`} title="Your monthly check-in." description="How your month went, what you put aside, and one thing to try next." />
+    <div className="print-only report-print-header"><strong>Pocketplan monthly report</strong><span>{monthName(month)} · {w.currency} · Made {new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
     <div className="checkin-toolbar">
-      <label>Month<select aria-label="Month to check in" value={month} onChange={e => setChosen(e.target.value)}>{[...months].reverse().map(m => <option key={m} value={m}>{monthName(m)}{savedCheckIns.some(s => s.month === m) ? ' · checked in' : ''}</option>)}</select></label>
+      <label className="no-print">Month<select aria-label="Month to check in" value={month} onChange={e => setChosen(e.target.value)}>{[...months].reverse().map(m => <option key={m} value={m}>{monthName(m)}{savedCheckIns.some(s => s.month === m) ? ' · checked in' : ''}</option>)}</select></label>
+      <Button type="button" variant="outline" className="no-print" onClick={() => window.print()}><Printer />Save as PDF</Button>
       {comparison.partial && <p className="checkin-note"><Info size={15} />This statement doesn’t cover the whole month yet. Check in again once you have the full month.</p>}
     </div>
 
@@ -109,11 +111,12 @@ export function MonthlyCheckInPage() {
       <h2>What did you put aside?</h2>
       <p>{suggestion !== null ? `Your income minus spending was ${money(suggestion, w.currency)}. Change it if you moved a different amount to savings.` : 'This statement has no income on it, so we can’t work it out. Enter the amount if you know it, or 0.'}</p>
       <div className="checkin-row">
-        <label>Amount ({w.currency})<input type="number" inputMode="decimal" step="0.01" min="-1000000" max="1000000" value={putAside} onChange={e => setPutAside(e.target.value)} placeholder="0.00" /></label>
-        {isSaved ? <span className="checkin-saved"><CheckCircle2 size={16} />Saved</span>
-          : <Button type="submit" disabled={finishing || !w.ready}>{existing ? 'Update check-in' : 'Finish check-in'}<ArrowRight /></Button>}
+        <p className="print-only"><strong>{validTyped === null ? 'Not entered' : money(validTyped, w.currency)}</strong>{isSaved ? ' · confirmed' : ''}</p>
+        <label className="no-print">Amount ({w.currency})<input type="number" inputMode="decimal" step="0.01" min="-1000000" max="1000000" value={putAside} onChange={e => setPutAside(e.target.value)} placeholder="0.00" /></label>
+        {isSaved ? <span className="checkin-saved no-print"><CheckCircle2 size={16} />Saved</span>
+          : <Button type="submit" className="no-print" disabled={finishing || !w.ready}>{existing ? 'Update check-in' : 'Finish check-in'}<ArrowRight /></Button>}
       </div>
-      {!w.isAuthenticated && <p className="subtle-note"><Info size={14} />Sign in to keep a history of your check-ins.</p>}
+      {!w.isAuthenticated && <p className="subtle-note no-print"><Info size={14} />Sign in to keep a history of your check-ins.</p>}
     </form>
 
     {trend.length > 1 && <section className="report-section"><h2>Spending by month</h2>
@@ -126,7 +129,7 @@ export function MonthlyCheckInPage() {
     </section>}
 
     <section className="report-section"><h2>Your commitments</h2>
-      {!results.length ? <div className="info-banner"><Info size={18} />No commitments for this month yet.<Button variant="link" asChild><Link to="/commitments">Choose up to three<ArrowRight /></Link></Button></div>
+      {!results.length ? <div className="info-banner"><Info size={18} />No commitments for this month yet.<Button variant="link" className="no-print" asChild><Link to="/commitments">Choose up to three<ArrowRight /></Link></Button></div>
         : results.map(c => <div className="score-result" key={c.id}><span className={`score-status ${c.status === 'met' ? 'met' : 'partial'}`}>{c.status === 'met' ? <CheckCircle2 size={23} /> : <Target size={23} />}</span><div><h3>{c.title}</h3><p>Target: {c.metric === 'count' ? `${c.target} purchases` : money(c.target, w.currency)} · Actual: {c.metric === 'count' ? `${c.actual} purchases` : money(c.actual, w.currency)} · {c.status === 'met' ? 'Met' : c.status === 'partly met' ? 'Partly met' : 'Missed'}</p></div></div>)}
       <div className="report-narrative"><Target size={26} /><div><h3>For next month</h3><p>{adjustment}</p></div></div>
     </section>
@@ -137,7 +140,7 @@ export function MonthlyCheckInPage() {
     </section>}
 
     {progress.remaining > 0 && <section className="report-section"><h2>What if you put aside a little more?</h2>
-      <div className="checkin-extras" role="group" aria-label="Extra each month">{extras.map(x => <button type="button" key={x} aria-pressed={extra === x} onClick={() => setExtra(x)}>+{money(x, w.currency)}</button>)}</div>
+      <div className="checkin-extras no-print" role="group" aria-label="Extra each month">{extras.map(x => <button type="button" key={x} aria-pressed={extra === x} onClick={() => setExtra(x)}>+{money(x, w.currency)}</button>)}</div>
       <p className="checkin-whatif">{whatIf.projected ? <>With <strong>{money(extra, w.currency)} more</strong> a month, you’d reach {w.goal.name || 'your goal'} in <strong>{monthName(whatIf.projected)}</strong>{whatIf.monthsSooner ? <>, {whatIf.monthsSooner} {whatIf.monthsSooner === 1 ? 'month' : 'months'} sooner</> : ''}.</> : 'Confirm what you put aside to see this.'}</p>
     </section>}
 
@@ -145,9 +148,10 @@ export function MonthlyCheckInPage() {
       <ul className="checkin-movers checkin-history">{[...savedCheckIns].sort((a, b) => b.month.localeCompare(a.month)).map(s => <li key={s.month}><button type="button" onClick={() => setChosen(s.month)}>{monthName(s.month)}</button><span>{money(s.saved, w.currency)} put aside</span><span>{s.results.filter(r => r.status === 'met').length} of {s.results.length} met</span></li>)}</ul>
     </section>}
 
-    <section className="report-section"><h2>Remind me each month</h2><p>Adds a repeating reminder to your own calendar. It contains no amounts or account details.</p>
+    <section className="report-section no-print"><h2>Remind me each month</h2><p>Adds a repeating reminder to your own calendar. It contains no amounts or account details.</p>
       <div className="checkin-row"><label>Day of the month<select aria-label="Reminder day of the month" value={reminderDay} onChange={e => setReminderDay(Number(e.target.value))}>{Array.from({ length: 28 }, (_, i) => i + 1).map(d => <option key={d} value={d}>{d}</option>)}</select></label>
         <Button type="button" variant="outline" onClick={() => downloadReminder(reminderDay)}><CalendarPlus />Add to calendar</Button></div>
     </section>
+    <p className="print-only report-print-footer">Made with Pocketplan from your own statements. Estimates are not guarantees. Informational only, not financial advice.</p>
   </>;
 }
