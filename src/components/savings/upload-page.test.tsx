@@ -175,7 +175,7 @@ describe('Upload screen', () => {
     expect(screen.queryByText(/new transactions added/)).toBeNull();
   });
 
-  // BUG (PP-011): over 5,000 rows the server's input check fails and its raw JSON issue list is shown as the error.
+  // Over 5,000 rows, the upload is stopped before it reaches the server, with one plain-language message that names the limit and shows no raw JSON check error.
   it('explains the 5,000-row limit in plain words', async () => {
     await mount();
     upload('five-years.csv', bigCsv);
