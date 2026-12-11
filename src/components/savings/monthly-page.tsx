@@ -91,13 +91,13 @@ export function MonthlyCheckInPage() {
     } finally { setFinishing(false); }
   }
 
-  if (!months.length || !comparison) return <><PageHeader eyebrow="ONE MONTH AT A TIME" title="Your monthly check-in." description="Add a statement to see how your month went." /><EmptyState /></>;
+  if (!months.length || !comparison) return <><PageHeader eyebrow="MONTHLY CHECK-IN" title="Your monthly check-in." description="Add a statement to see how your month went." /><EmptyState /></>;
 
   const biggest = Math.max(1, ...trend.map(t => t.spending));
   const movers = comparison.categories.filter(c => c.change !== null && c.change !== 0).slice(0, 5);
   const difference = comparison.usual === null ? null : comparison.spending - comparison.usual;
 
-  return <><PageHeader eyebrow={`${w.currency} · ONE MONTH AT A TIME`} title="Your monthly check-in." description="How your month went, what you put aside, and one thing to try next." />
+  return <><PageHeader eyebrow={`${w.currency} · MONTHLY CHECK-IN`} title="Your monthly check-in." description="How your month went, what you put aside, and one thing to try next." />
     <div className="print-only report-print-header"><strong>Pocketplan monthly report</strong><span>{monthName(month)} · {w.currency} · Made {new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' })}</span></div>
     <div className="checkin-toolbar">
       <label className="no-print">Month<select aria-label="Month to check in" value={month} onChange={e => setChosen(e.target.value)}>{[...months].reverse().map(m => <option key={m} value={m}>{monthName(m)}{savedCheckIns.some(s => s.month === m) ? ' · checked in' : ''}</option>)}</select></label>

@@ -2,22 +2,14 @@ import { Link, useLocation, Outlet } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { sharePocketplan } from '@/lib/share';
 import { siteUrl } from '@/lib/site';
-import { ArrowUpRight, BarChart3, ChartNoAxesCombined, ChevronRight, CircleHelp, ClipboardCheck, FileText, Leaf, LockKeyhole, LogOut, Menu, Plus, Settings, Target, Upload, UserRound, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, CircleHelp, Leaf, LockKeyhole, LogOut, Menu, Plus, Settings, Upload, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from './workspace';
 import { currencies, type Currency } from '@/domain/engine';
 import { useAuth } from './auth';
+import { MainNav, navigationLabel } from './main-nav';
 
-const navigation = [
-  { to: '/', label: 'Overview', icon: ChartNoAxesCombined },
-  { to: '/transactions', label: 'Transactions', icon: FileText },
-  { to: '/report', label: 'Spending report', icon: BarChart3 },
-  { to: '/goal', label: 'Savings goal', icon: Target },
-  { to: '/commitments', label: 'My commitments', icon: ClipboardCheck },
-  { to: '/scorecard', label: 'Monthly check-in', icon: ChartNoAxesCombined },
-  { to: '/profile', label: 'Your money profile', icon: UserRound },
-] as const;
 
 export function SavingsShell() {
   const location = useLocation();
@@ -30,18 +22,17 @@ export function SavingsShell() {
   }, [open]);
   const { transactions, saving, currency, setCurrency } = useWorkspace();
   const { user, signOut } = useAuth();
-  const current = navigation.find(n => n.to === location.pathname)?.label ?? (({ '/auth': 'Sign in', '/reset-password': 'Password recovery', '/upload': 'Upload statements', '/settings': 'Settings', '/privacy': 'Privacy policy', '/terms': 'Terms of use', '/help': 'Help' } as Record<string, string>)[location.pathname] ?? 'Page not found');
+  const current = navigationLabel(location.pathname) ?? (({ '/auth': 'Sign in', '/reset-password': 'Password recovery', '/upload': 'Upload statements', '/settings': 'Settings', '/privacy': 'Privacy policy', '/terms': 'Terms of use', '/help': 'Help' } as Record<string, string>)[location.pathname] ?? 'Page not found');
   const email = user?.email ?? '';
   return <div className="app-shell">
     <aside id="app-sidebar" className={`sidebar ${open ? 'is-open' : ''}`}>
       <Link to="/" className="brand" onClick={() => setOpen(false)}><span className="brand-mark"><Leaf size={22} /></span>Pocketplan<span className="brand-dot">.</span></Link>
-      <div className="workspace-label">YOUR PERSONAL SPACE</div>
-      <nav aria-label="Main navigation">{navigation.map(({ to, label, icon: Icon }) => <Link key={to} to={to} onClick={() => setOpen(false)} className={`nav-link ${location.pathname === to ? 'active' : ''}`}><Icon size={19} />{label}{location.pathname === to && <span className="nav-active-dot" />}</Link>)}</nav>
+      <MainNav pathname={location.pathname} onNavigate={() => setOpen(false)} />
       <div className="sidebar-bottom">
         <div className="sidebar-privacy"><LockKeyhole size={20} /><p>Your money. Your business.<span>Statements stay on your device.</span></p></div>
-        <Link to="/settings" className={`nav-link ${location.pathname === '/settings' ? 'active' : ''}`}><Settings size={19} />Settings</Link>
-        <Link to="/help" onClick={() => setOpen(false)} className={`nav-link ${location.pathname === '/help' ? 'active' : ''}`}><CircleHelp size={19} />Help</Link>
-        <Link to={user ? '/settings' : '/auth'} className="sidebar-account" onClick={() => setOpen(false)}><span className="account-avatar">{user ? email.slice(0, 1).toUpperCase() : 'P'}</span><div><strong>{user ? 'Private account' : 'Sample workspace'}</strong><span>{user ? email : 'Sign in to save your records'}</span></div><ChevronRight size={16} /></Link>
+        <Link to="/settings" onClick={() => setOpen(false)} aria-current={location.pathname === '/settings' ? 'page' : undefined} className={`nav-link ${location.pathname === '/settings' ? 'active' : ''}`}><Settings size={19} />Settings</Link>
+        <Link to="/help" onClick={() => setOpen(false)} aria-current={location.pathname === '/help' ? 'page' : undefined} className={`nav-link ${location.pathname === '/help' ? 'active' : ''}`}><CircleHelp size={19} />Help</Link>
+        <Link to={user ? '/settings' : '/auth'} className="sidebar-account" onClick={() => setOpen(false)}><span className="account-avatar">{user ? email.slice(0, 1).toUpperCase() : 'P'}</span><div><strong>{user ? 'Private account' : transactions.some(t => t.sample) ? 'Sample workspace' : 'Not signed in'}</strong><span>{user ? email : 'Sign in to save your records'}</span></div><ChevronRight size={16} /></Link>
       </div>
     </aside>
     {open && <div className="mobile-scrim" onClick={() => setOpen(false)} />}
