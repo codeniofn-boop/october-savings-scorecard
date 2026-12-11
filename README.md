@@ -8,7 +8,7 @@ A private monthly money coach built with React, TypeScript, TanStack Start, and 
 
 - Statements are parsed in the browser. Raw CSV/PDF files and filenames are never uploaded.
 - Only sanitized transactions, statement date ranges, merchant corrections, per-currency goals, suggestion reviews, commitments, and scorecards are stored.
-- CAD and USD records stay separate with no exchange-rate conversion. Monthly figures are averaged over the complete statement months in the latest three-month window (1, 2 or 3 months).
+- CAD and USD records stay separate with no exchange-rate conversion. Monthly figures are averaged over the complete statement months in the latest three-month window (1, 2 or 3 months). When no calendar month is complete (for example a card statement from the 15th to the 14th) but the statements cover 28+ days without a gap over 14 days, figures are estimated from the days covered (days ÷ 30.44) and labelled as estimates.
 - Exact suggestion amounts use only the user's transactions. Canadian switch/loyalty alternatives use labelled estimate ranges; a user-entered price is labelled separately and never treated as exact.
 - All calculations run in the browser. The optional AI-written report ("Write my savings report") sends only the summary the user reviews and approves, to an OpenAI model through Lovable's AI gateway. Sensitive places and people's names are not sent.
 - Account/card number sequences are masked before saving.

@@ -196,12 +196,28 @@ describe('Not enough statement coverage', () => {
     expect(notice.text).toContain('don’t cover a full calendar month yet (Sep 12 to Sep 18)');
     expect(notice.text).toContain('not reliable averages');
   });
-  it('flags a mid-month to mid-month statement, which holds no complete calendar month', () => {
+  it('averages a mid-month to mid-month statement by the days it covers (PP-024)', () => {
     const rows = [tx('2026-11-15', 'loblaws', -9000, 'groceries'), tx('2026-11-28', 'starbucks', -1000, 'dining'), tx('2026-12-03', 'loblaws', -9000, 'groceries'), tx('2026-12-14', 'starbucks', -1000, 'dining')];
     const report = buildQuarterlyReport(rows, goal);
-    expect(report.coverage).toMatchObject({ reliable: false, basisMonths: ['2026-11', '2026-12'] });
-    expect(report.spending).toBe(10000);
+    expect(report.coverage).toMatchObject({ reliable: true, estimatedFromDays: 30, basisMonths: ['2026-11', '2026-12'] });
+    // 30 days of statements → $200.00 spent → about $202.93 in an average month (30.44 days).
+    expect(report.spending).toBe(20293);
     expect(report.quarterSpending).toBe(20000);
+    expect(report.merchantGroups.find(g => g.merchant === 'loblaws')?.monthlyAverage).toBe(18264);
+    const notice = coverageNotice(report.coverage)!;
+    expect(notice.tone).toBe('info');
+    expect(notice.text).toContain('estimated from the 30 days');
+  });
+  it('keeps the warning when a statement covers under 28 days, or has a long gap', () => {
+    const short = reportCoverage([tx('2026-11-15', 'loblaws', -9000, 'groceries'), tx('2026-12-05', 'loblaws', -9000, 'groceries')], 'CAD', ['2026-10', '2026-11', '2026-12']);
+    expect(short).toMatchObject({ reliable: false, estimatedFromDays: null });
+    const gappy = reportCoverage([tx('2026-11-15', 'loblaws', -9000, 'groceries'), tx('2026-11-16', 'a', -100, 'dining'), tx('2026-12-14', 'loblaws', -9000, 'groceries')], 'CAD', ['2026-10', '2026-11', '2026-12']);
+    expect(gappy).toMatchObject({ reliable: false, estimatedFromDays: null });
+    expect(coverageNotice(gappy)!.tone).toBe('warning');
+  });
+  it('never uses day estimates once a full calendar month exists', () => {
+    const rows = [...fullMonth('2026-09'), tx('2026-10-15', 'loblaws', -9000, 'groceries'), tx('2026-11-14', 'loblaws', -9000, 'groceries')];
+    expect(reportCoverage(rows, 'CAD', ['2026-09', '2026-10', '2026-11'])).toMatchObject({ estimatedFromDays: null, completeMonths: ['2026-09'], monthEquivalent: 1 });
   });
   it('says nothing when there are no transactions at all', () => {
     expect(coverageNotice(reportCoverage([], 'CAD', ['2026-07', '2026-08', '2026-09']))).toBeNull();

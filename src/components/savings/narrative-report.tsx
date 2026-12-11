@@ -63,7 +63,7 @@ function NarrativeWriter({ input,signedIn,owner,profile,reliable }: { input:Narr
   }
   return <section className="report-section" aria-label="Written savings report">
     <div className="section-heading"><h2 className="flex items-center gap-2"><FileText size={19}/>Your quarterly money-saving plan</h2><Button variant="outline" disabled={busy || !reliable} onClick={()=>setPreview(input)}>{latest ? <RotateCcw/> : <Sparkles/>}{latest ? 'Rewrite' : 'Write my savings report'}</Button></div>
-    {!reliable && <p className="text-xs text-muted-foreground my-3">AI writing is switched off until your statements cover a full calendar month, because the monthly figures aren’t reliable yet.</p>}
+    {!reliable && <p className="text-xs text-muted-foreground my-3">AI writing is switched off until your statements cover about a month (28 days or more), because the monthly figures aren’t reliable yet.</p>}
     {busy && <p role="status" className="text-sm text-muted-foreground my-3">Writing from your approved numbers…</p>}
     {limited && <p role="alert" className="text-sm my-3">{reportLimitMessage}</p>}
     <p className="text-xs text-muted-foreground my-3">{source === 'ai' ? 'Written by AI and fact-checked against your numbers' : 'Written from your numbers'}{latest?.saved ? ' · Saved to your account' : ''}</p>

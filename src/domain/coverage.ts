@@ -6,6 +6,9 @@ type Row = Pick<Transaction, 'date' | 'currency' | 'excluded'>;
 
 /** A month is complete when its transactions start by the 10th, run to the 20th or later, and never leave more than 14 days in a row empty. */
 export const coverageRules = { latestFirstDay: 10, earliestLastDay: 20, longestEmptyRun: 14 } as const;
+/** With no complete month, a statement covering at least this many days (no gap over 14 days) is averaged by days instead (PP-024). */
+export const dayEstimate = { minimumDays: 28, daysPerMonth: 30.44 } as const;
+const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
 
 export interface MonthCoverage {
   month: string;
@@ -69,7 +72,11 @@ export interface ReportCoverage {
   incompleteMonths: string[];
   /** The months every monthly average is taken over: the complete months, or, when there are none, the months with any data. */
   basisMonths: string[];
-  /** False when no month in the window is complete: the monthly figures are then not reliable averages. */
+  /** How many months every average divides by: the complete months, or days covered ÷ 30.44 when estimated from days. */
+  monthEquivalent: number;
+  /** Days of statements the averages are estimated from, when no calendar month is complete. Null otherwise. */
+  estimatedFromDays: number | null;
+  /** False when no month in the window is complete and the statements are too short or gappy to estimate from days. */
   reliable: boolean;
   /** Newer months left out of the report because their statements are not complete yet. */
   pendingMonths: string[];
@@ -85,12 +92,23 @@ export function reportCoverage(transactions: Row[], currency: Currency, windowMo
   const incomplete = inWindow.filter(m => !m.complete).map(m => m.month);
   const last = windowMonths.at(-1) ?? '';
   const dates = inCurrency(transactions, currency).filter(row => windowMonths.includes(monthOf(row))).map(row => row.date).sort();
+  // No full calendar month (e.g. a card statement from the 15th to the 14th): estimate from the days covered.
+  let estimatedFromDays: number | null = null;
+  if (!completeMonths.length && dates.length) {
+    const days = [...new Set(dates.map(dayNumber))];
+    const span = days.at(-1)! - days[0]! + 1;
+    const longestGap = days.slice(1).reduce((longest, day, index) => Math.max(longest, day - days[index]! - 1), 0);
+    if (span >= dayEstimate.minimumDays && longestGap <= coverageRules.longestEmptyRun) estimatedFromDays = span;
+  }
+  const basisMonths = completeMonths.length ? completeMonths : inWindow.map(m => m.month);
   return {
     windowMonths,
     completeMonths,
     incompleteMonths: incomplete,
-    basisMonths: completeMonths.length ? completeMonths : inWindow.map(m => m.month),
-    reliable: completeMonths.length > 0,
+    basisMonths,
+    monthEquivalent: completeMonths.length || (estimatedFromDays ? estimatedFromDays / dayEstimate.daysPerMonth : Math.max(1, basisMonths.length)),
+    estimatedFromDays,
+    reliable: completeMonths.length > 0 || estimatedFromDays !== null,
     pendingMonths: all.filter(m => m.month > last).map(m => m.month),
     firstDate: dates[0] ?? null,
     lastDate: dates.at(-1) ?? null,
@@ -106,6 +124,10 @@ export interface CoverageNotice { tone: 'warning' | 'info'; text: string }
 /** What to tell the reader about how the monthly averages were worked out. Null when all three months are complete. */
 export function coverageNotice(coverage: ReportCoverage): CoverageNotice | null {
   if (!coverage.basisMonths.length) return null;
+  if (coverage.estimatedFromDays) {
+    const span = coverage.firstDate && coverage.lastDate ? ` (${dayLabel(coverage.firstDate)} to ${dayLabel(coverage.lastDate)})` : '';
+    return { tone: 'info', text: `Your statements don’t line up with a calendar month${span}, so monthly figures are estimated from the ${coverage.estimatedFromDays} days they cover. Add your next statement for exact monthly averages.` };
+  }
   if (!coverage.reliable) {
     const span = coverage.firstDate && coverage.lastDate ? ` (${dayLabel(coverage.firstDate)} to ${dayLabel(coverage.lastDate)})` : '';
     return { tone: 'warning', text: `Your statements don’t cover a full calendar month yet${span}. The monthly figures here only reflect those days, so they are likely lower than a real month and are not reliable averages. Add statements covering a whole month, from the 1st to the last day.` };

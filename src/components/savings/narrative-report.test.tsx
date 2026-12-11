@@ -25,7 +25,7 @@ describe('Opt-in quarterly writing',()=>{
     render(<QueryClientProvider client={client}><NarrativeReport report={thinReport} city={null} places={[]}/></QueryClientProvider>);
     await waitFor(()=>expect(read).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button',{name:'Write my savings report'})).toBeDisabled();
-    expect(screen.getByText(/AI writing is switched off until your statements cover a full calendar month/)).toBeInTheDocument();
+    expect(screen.getByText(/AI writing is switched off until your statements cover about a month \(28 days or more\)/)).toBeInTheDocument();
     expect(write).not.toHaveBeenCalled();
   });
   it('sends nothing to AI on opening, previewing or cancelling the report',async()=>{

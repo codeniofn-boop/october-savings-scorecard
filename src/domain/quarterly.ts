@@ -199,8 +199,8 @@ function spendingRows(transactions: Transaction[], quarter: Quarter) {
 
 const merchantLabel = (t: Transaction) => t.merchant ? displayMerchantName(t.merchant, t.category) : t.description;
 /** Totals and trips keep every transaction in the quarter; monthly averages use only `basisMonths` (the complete statement months). */
-function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant' | 'category', basisMonths: string[]): SpendingGroup[] {
-  const divisor = Math.max(1, basisMonths.length);
+function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant' | 'category', basisMonths: string[], monthEquivalent = Math.max(1, basisMonths.length)): SpendingGroup[] {
+  const divisor = monthEquivalent;
   const groups = new Map<string, Transaction[]>();
   for (const transaction of rows) {
     const key = kind === 'merchant' ? `${transaction.merchant}|${transaction.category}` : transaction.category;
@@ -380,9 +380,9 @@ function paydayOverMonths(rows: Transaction[], months: string[]) {
   return found ? { windowSpending, excess } : null;
 }
 
-function buildFindings(rows: Transaction[], groups: SpendingGroup[], quarter: Quarter, basisMonths: string[]): SpendingFinding[] {
+function buildFindings(rows: Transaction[], groups: SpendingGroup[], quarter: Quarter, basisMonths: string[], monthEquivalent = Math.max(1, basisMonths.length)): SpendingFinding[] {
   const findings: SpendingFinding[] = [];
-  const divisor = Math.max(1, basisMonths.length);
+  const divisor = monthEquivalent;
   for (const group of groups) {
     const sorted = group.transactions;
     const months = new Set(sorted.map(t => t.date.slice(0, 7)));
@@ -445,9 +445,10 @@ export function buildQuarterlyReport(statementRows: Transaction[], goal: Goal, r
   // One coverage rule for every monthly figure in the report: income, spending, categories, stores and findings.
   const coverage = reportCoverage(allTransactions, currency, quarter.months);
   const basisMonths = coverage.basisMonths;
-  const priorBasis = reportCoverage(allTransactions, currency, prior.months).basisMonths;
-  const merchantBase = summarizeGroups(rows, quarter, 'merchant', basisMonths);
-  const categoryGroups = summarizeGroups(rows, quarter, 'category', basisMonths);
+  const priorCoverage = reportCoverage(allTransactions, currency, prior.months);
+  const priorBasis = priorCoverage.basisMonths;
+  const merchantBase = summarizeGroups(rows, quarter, 'merchant', basisMonths, coverage.monthEquivalent);
+  const categoryGroups = summarizeGroups(rows, quarter, 'category', basisMonths, coverage.monthEquivalent);
   const merchantGroups: MerchantQuarterGroup[] = merchantBase.map(group => {
     const evaluated = evaluateGroup(group, merchantBase);
     return { ...group, kind: 'merchant', evaluations: evaluated.evaluations, options: evaluated.suggestions };
@@ -458,8 +459,8 @@ export function buildQuarterlyReport(statementRows: Transaction[], goal: Goal, r
   const plan = ranked.slice(0, 5);
   const planSavings = plan.reduce((sum, suggestion) => sum + suggestion.savings, 0);
   const projected = legacy.leftover + planSavings > 0 ? addMonths(quarter.last, Math.ceil(Math.max(0, goal.amount - goal.startingSavings) / (legacy.leftover + planSavings))) : null;
-  const previousMerchants = summarizeGroups(previousRows, prior, 'merchant', priorBasis);
-  const previousCategories = summarizeGroups(previousRows, prior, 'category', priorBasis);
+  const previousMerchants = summarizeGroups(previousRows, prior, 'merchant', priorBasis, priorCoverage.monthEquivalent);
+  const previousCategories = summarizeGroups(previousRows, prior, 'category', priorBasis, priorCoverage.monthEquivalent);
   const quarterSpending = rows.reduce((sum, t) => sum - t.amount, 0);
   const previousSpending = previousRows.reduce((sum, t) => sum - t.amount, 0);
   const comparison: QuarterComparison = {
@@ -495,7 +496,7 @@ export function buildQuarterlyReport(statementRows: Transaction[], goal: Goal, r
     categoryGroups,
     suggestions: ranked,
     dismissedSuggestions,
-    findings: buildFindings(currentRows, merchantBase, quarter, basisMonths),
+    findings: buildFindings(currentRows, merchantBase, quarter, basisMonths, coverage.monthEquivalent),
     categoryCoverage,
     coverageTotal,
     quarterSpending,

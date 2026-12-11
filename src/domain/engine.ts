@@ -140,7 +140,7 @@ export function buildReport(transactions: Transaction[], goal: Goal, basis?: Rep
   const last = monthKeys.at(-1) ?? '2026-09'; const first = addMonths(last, -2).slice(0,7);
   const coverage = basis ?? reportCoverage(currencyRows, currency, [0,1,2].map(i => addMonths(first,i).slice(0,7)));
   // One divisor for every monthly figure: the number of months the averages are taken over.
-  const months = Math.max(1, coverage.basisMonths.length); const averaged = active.filter(t => coverage.basisMonths.includes(t.date.slice(0,7)));
+  const months = coverage.monthEquivalent ?? Math.max(1, coverage.basisMonths.length); const averaged = active.filter(t => coverage.basisMonths.includes(t.date.slice(0,7)));
   const incomeTotal = averaged.filter(isIncome).reduce((s,t) => s+t.amount,0);
   const spendTotal = averaged.filter(t => t.amount < 0).reduce((s,t) => s-t.amount,0);
   const income = goal.income ?? Math.round(incomeTotal/months); const spending = Math.round(spendTotal/months); const leftover = income-spending;
