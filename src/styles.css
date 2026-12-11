@@ -145,3 +145,7 @@
 .challenge-card button{flex-shrink:0;}
 @media (max-width:560px){.challenge-card{flex-direction:column;align-items:stretch;}}
 .sign-question{background:var(--warning-surface);color:var(--warning-ink);border-radius:5px;padding:15px 18px;margin:0 0 22px;font-size:11px;line-height:1.8;}.sign-question legend{float:left;width:100%;font-size:12px;font-weight:600;}.sign-question p{clear:both;margin-bottom:6px;}.sign-question label{display:flex;align-items:center;gap:9px;margin-top:6px;cursor:pointer;}.sign-question input[type=radio]{padding:0;border:0;min-width:auto;accent-color:var(--warning-ink);}
+
+/* Footer "Share Pocketplan" link-style button */
+.footer-share{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.footer-share:hover{color:var(--foreground);}

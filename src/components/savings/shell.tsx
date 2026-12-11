@@ -1,4 +1,7 @@
 import { Link, useLocation, Outlet } from '@tanstack/react-router';
+import { toast } from 'sonner';
+import { sharePocketplan } from '@/lib/share';
+import { siteUrl } from '@/lib/site';
 import { ArrowUpRight, BarChart3, ChartNoAxesCombined, ChevronRight, CircleHelp, ClipboardCheck, FileText, Leaf, LockKeyhole, LogOut, Menu, Plus, Settings, Target, Upload, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -45,7 +48,7 @@ export function SavingsShell() {
     <div className="main-column">
       <header className="topbar"><div className="topbar-left"><Button size="icon" variant="ghost" className="mobile-menu" aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="app-sidebar" onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</Button><span className="breadcrumb"><span className="breadcrumb-root">My workspace</span><ChevronRight size={13} aria-hidden="true" /><strong>{current}</strong></span></div><div className="topbar-actions"><select className="currency-switcher" aria-label="Report currency" value={currency} onChange={event => setCurrency(event.target.value as Currency)}>{currencies.map(item => <option key={item} value={item}>{item}</option>)}</select><span className="sample-badge"><span />{saving ? 'Saving…' : user ? 'Saved privately' : 'Sample data'}</span>{user ? <Button variant="ghost" size="sm" onClick={() => void signOut()}><LogOut size={15} />Sign out</Button> : <Button variant="outline" asChild><Link to="/auth">Sign in <ArrowUpRight /></Link></Button>}</div></header>
       <main className="main-content"><Outlet /></main>
-      <footer className="app-footer"><span><LockKeyhole size={12} /> {user ? 'Your records are saved to your private account.' : transactions.some(t => !t.sample) ? 'Not signed in: uploads are kept only until you refresh.' : 'Your raw statements never leave your device.'}</span><nav aria-label="Site links" className="footer-links"><span>© {new Date().getFullYear()} Pocketplan</span><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/help">Help</Link><span>Informational only. Not financial advice.</span></nav></footer>
+      <footer className="app-footer"><span><LockKeyhole size={12} /> {user ? 'Your records are saved to your private account.' : transactions.some(t => !t.sample) ? 'Not signed in: uploads are kept only until you refresh.' : 'Your raw statements never leave your device.'}</span><nav aria-label="Site links" className="footer-links"><span>© {new Date().getFullYear()} Pocketplan</span><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/help">Help</Link><button type="button" className="footer-share" onClick={async () => { const result = await sharePocketplan(navigator); if (result === 'copied') toast.success('Link copied. Thanks for sharing Pocketplan.'); else if (result === 'failed') toast.message(`Share this link: ${siteUrl}`); }}>Share Pocketplan</button><span>Informational only. Not financial advice.</span></nav></footer>
     </div>
   </div>;
 }
