@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
 import { moneyProfileSchema, type MoneyProfile } from '@/domain/profile';
-import { categories, currencies, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
+import { categories, currencies, excluded, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const moneySchema = z.number().int().safe();
@@ -113,9 +113,22 @@ async function ensureGoal(supabase: Client, userId: string, goal: Goal) {
   return data.id;
 }
 
+const pageSize = 1000;
+/** The database returns at most 1,000 rows per request, so read page by page; long histories then load in full. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>, maxRows = 100_000): Promise<{ data: T[]; error: unknown }> {
+  const data: T[] = [];
+  for (let from = 0; from < maxRows; from += pageSize) {
+    const result = await page(from, from + pageSize - 1);
+    if (result.error) return { data, error: result.error };
+    data.push(...(result.data ?? []));
+    if ((result.data?.length ?? 0) < pageSize) break;
+  }
+  return { data, error: null };
+}
+
 async function readWorkspace(supabase: Client, userId: string): Promise<SavedWorkspace> {
   const [transactionsResult, goalsResult, commitmentsResult, rulesResult, scorecardsResult, reviewsResult, profileResult] = await Promise.all([
-    supabase.from('transactions').select('*').eq('user_id', userId).order('transaction_date').range(0, 9999),
+    allRows((from, to) => supabase.from('transactions').select('*').eq('user_id', userId).order('transaction_date').order('fingerprint').range(from, to)),
     supabase.from('goals').select('*').eq('user_id', userId).limit(2),
     supabase.from('commitments').select('*').eq('user_id', userId).eq('active', true).order('created_at').limit(6),
     supabase.from('merchant_rules').select('normalized_merchant, category').eq('user_id', userId).limit(1000),
@@ -135,7 +148,8 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       amount: Number(row.amount_cents),
       currency: row.currency as Currency,
       category: row.category as Category,
-      excluded: row.excluded,
+      // Re-check on load so older imports follow the current rule (e-Transfers to people now count as spending).
+      excluded: excluded(row.description),
       sample: row.is_sample,
     })),
     goals: (goalsResult.data ?? []).map(row => ({
@@ -337,6 +351,41 @@ export const saveScorecardFn = createServerFn({ method: 'POST' })
     }, { onConflict: 'user_id,goal_id,month' });
     if (error) throw new Error('The monthly scorecard could not be saved.');
     return { ok: true };
+  });
+
+/** Everything stored for the signed-in account, read with their own permissions. Used by Download my data. */
+export const exportDataFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const [account, transactions, imports, goals, commitments, scorecards, merchantRules, suggestionReviews, savingsReports, moneyProfile] = await Promise.all([
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+      allRows((from, to) => supabase.from('transactions').select('*').eq('user_id', userId).order('transaction_date').order('fingerprint').range(from, to)),
+      allRows((from, to) => supabase.from('imports').select('*').eq('user_id', userId).order('created_at').range(from, to)),
+      supabase.from('goals').select('*').eq('user_id', userId),
+      allRows((from, to) => supabase.from('commitments').select('*').eq('user_id', userId).order('created_at').range(from, to)),
+      allRows((from, to) => supabase.from('scorecards').select('*').eq('user_id', userId).order('month').range(from, to)),
+      allRows((from, to) => supabase.from('merchant_rules').select('*').eq('user_id', userId).order('created_at').range(from, to)),
+      allRows((from, to) => supabase.from('suggestion_reviews').select('*').eq('user_id', userId).order('created_at').range(from, to)),
+      allRows((from, to) => supabase.from('quarterly_narratives').select('*').eq('user_id', userId).order('quarter_start').range(from, to)),
+      supabase.from('money_profiles').select('*').eq('user_id', userId).maybeSingle(),
+    ]);
+    if (account.error ?? transactions.error ?? imports.error ?? goals.error ?? commitments.error ?? scorecards.error ?? merchantRules.error ?? suggestionReviews.error ?? savingsReports.error ?? moneyProfile.error) throw new Error('Your data could not be downloaded right now. Please try again in a minute.');
+    return {
+      app: 'Pocketplan',
+      exportedAt: new Date().toISOString(),
+      account: { id: userId, email: typeof context.claims.email === 'string' ? context.claims.email : null, createdAt: account.data?.created_at ?? null },
+      notes: 'Amounts are in cents (1234 = 12.34). Statement files are never stored, so they are not included.',
+      transactions: transactions.data,
+      imports: imports.data,
+      goals: goals.data ?? [],
+      commitments: commitments.data,
+      scorecards: scorecards.data,
+      merchantRules: merchantRules.data,
+      suggestionReviews: suggestionReviews.data,
+      savingsReports: savingsReports.data,
+      moneyProfile: moneyProfile.data ?? null,
+    };
   });
 
 export const clearSamplesFn = createServerFn({ method: 'POST' })

@@ -182,3 +182,30 @@ describe('Private merchant naming', () => {
     expect(narrativeInput(report, null, []).merchantTotals[0]?.merchant).toBe('Tim Hortons');
   });
 });
+
+import { parseCSV } from './engine';
+import { aiStoreLimit } from './narrative';
+describe('What the AI summary leaves out',()=>{
+  const statement=(lines:string[])=>parseCSV('Date,Description,Amount\n'+['2026-01','2026-02','2026-03'].flatMap(m=>lines.map((l,i)=>`${m}-${String(i%27+1).padStart(2,'0')},${l}`)).join('\n'),undefined,false,'CAD').transactions;
+  it('never names the people you send money to',()=>{
+    const sent=JSON.stringify(narrativeInput(buildQuarterlyReport(statement(['E-TRANSFER SENT JOHN SMITH,-500.00','INTERAC E-TRF JANE DOE,-80.00','ZELLE TO ROBERT JONES,-40.00','LOBLAWS,-120.00']),goal),null,[]));
+    expect(sent).not.toMatch(/john|smith|jane|doe|robert|jones/i);
+    expect(sent).toContain('e-Transfers and personal payments');
+  });
+  it('hides clinics, pharmacies and places of worship behind "Private merchant"',()=>{
+    const sent=JSON.stringify(narrativeInput(buildQuarterlyReport(statement(['DR SMITH DENTAL CLINIC,-200.00','SHOPPERS DRUG MART,-30.00','ST MARYS CHURCH DONATION,-50.00','LOBLAWS,-120.00']),goal),null,[]));
+    expect(sent).not.toMatch(/dental|clinic|shoppers|drug mart|church/i);
+    expect(sent).toContain('Private merchant');
+    expect(sent).toContain('Loblaws');
+  });
+  it(`sends at most the ${aiStoreLimit} biggest stores plus any a suggestion or pattern names`,()=>{
+    const stores=Array.from({length:30},(_,i)=>`STORE ${String.fromCharCode(65+Math.floor(i/26))}${String.fromCharCode(65+i%26)} SHOP,-${(i+1)*3}.00`);
+    const report=buildQuarterlyReport(statement(stores),goal);
+    const input=narrativeInput(report,null,[]);
+    expect(report.merchantGroups.length).toBe(30);
+    const named=new Set([...input.suggestions.map(s=>s.merchant),...input.spendingFlags.flatMap(f=>f.merchant?[f.merchant]:[])]);
+    expect(input.merchantTotals.length).toBeLessThanOrEqual(aiStoreLimit+named.size);
+    expect(input.merchantTotals.length).toBeLessThan(30);
+    for(const name of named) expect(input.merchantTotals.some(m=>m.merchant===name)).toBe(true);
+  });
+});

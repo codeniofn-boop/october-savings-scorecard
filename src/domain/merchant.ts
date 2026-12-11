@@ -16,6 +16,11 @@ const brands: [RegExp, string][] = [
   [/\bPRESTO\b/, 'presto'],
   [/\bCOMPASS\b.*\b(?:VANCOUVER|BC|TRANSLINK)\b|\bTRANSLINK\b/, 'compass'],
 ];
+/** Money sent to or received from a person: Interac e-Transfer ("E-TRANSFER", "E-TRF", "E-TFR"), Zelle, Venmo, Cash App.
+ * Not "INTERAC PURCHASE", which is a debit-card purchase at a store. */
+export const personToPerson = /\bE-?\s?(?:TRANSFER|TRF|TFR)\b|\bZELLE\b|\bVENMO\b|\bCASH\s?APP\b/i;
+/** One merchant for every person-to-person payment, so the other person's name is never used as a store name. */
+export const personalTransfer = 'personal transfers';
 // Payment processors put their own code before the real store name: "SQ *BLUE BOTTLE", "PAYPAL *STEAMGAMES".
 const processorPrefix = /^\s*(?:SQ|TST|SP|PAYPAL|PP|CKO|ZTL|PY|IC|BT|DD|GOOGLE|APPLE\.COM\/BILL)\s*\*\s*/;
 const months = /^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)$/;
@@ -26,6 +31,7 @@ export function cleanMerchant(description: string): string {
   const raw = maskSensitive(description).toUpperCase().replace(processorPrefix, ' ')
     .replace(/HELP\.UBER\.COM/g, ' ').replace(/\bhttps?:\/\/\S+|\bwww\.\S+|\b\S+\.(?:COM|CA|NET|ORG)\S*/g, ' ')
     .replace(/[*/]/g, ' ');
+  if (personToPerson.test(raw)) return personalTransfer;
   const brand = brands.find(([pattern]) => pattern.test(raw));
   if (brand) return brand[1];
   let tokens = cleanDescriptor(raw).replace(/\bPAYMENT\b/g, ' ').split(' ').filter(Boolean);
@@ -39,7 +45,7 @@ export function cleanMerchant(description: string): string {
   return tokens.join(' ').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export const merchantDisplayNames: Record<string, string> = { 'uber': 'Uber', 'uber eats': 'Uber Eats', 'tim hortons': 'Tim Hortons', 'mac s convenience': "Mac's Convenience", 'amazon': 'Amazon', 'amazon prime': 'Amazon Prime', 'a and w': 'A&W', 'presto': 'PRESTO', 'compass': 'Compass Card', 'lcbo': 'LCBO', '7 eleven': '7-Eleven', 'mcdonald s': "McDonald's", 'doordash': 'DoorDash' };
+export const merchantDisplayNames: Record<string, string> = { 'uber': 'Uber', 'uber eats': 'Uber Eats', 'tim hortons': 'Tim Hortons', 'mac s convenience': "Mac's Convenience", 'amazon': 'Amazon', 'amazon prime': 'Amazon Prime', 'a and w': 'A&W', 'presto': 'PRESTO', 'compass': 'Compass Card', 'lcbo': 'LCBO', '7 eleven': '7-Eleven', 'mcdonald s': "McDonald's", 'doordash': 'DoorDash', 'personal transfers': 'e-Transfers and personal payments' };
 // Brand spellings for single words inside longer names ("cvs pharmacy" → "CVS Pharmacy").
 const brandWords: Record<string, string> = { doordash: 'DoorDash', cvs: 'CVS', ubereats: 'Uber Eats', lcbo: 'LCBO', ikea: 'IKEA', bmo: 'BMO', rbc: 'RBC', td: 'TD', cibc: 'CIBC', ttc: 'TTC', hbo: 'HBO', youtube: 'YouTube', iphone: 'iPhone', paypal: 'PayPal', freshco: 'FreshCo', homesense: 'HomeSense', winners: 'Winners', 'mcdonald': "McDonald's" };
 const keepLower = new Set(['and', 'of', 'the', 'at', 'on', 'for', 'to', 'a']);

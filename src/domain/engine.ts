@@ -18,13 +18,14 @@ export const money = (cents: number, currency: Currency = 'USD') => new Intl.Num
 /** A single purchase, shown to the cent ($4.25); totals and averages use money() in whole dollars. */
 export const exactMoney = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
 import { maskSensitive } from './mask';
-import { cleanMerchant, displayMerchantName } from './merchant';
+import { cleanMerchant, displayMerchantName, personToPerson } from './merchant';
 export { maskSensitive };
 export const normalizeMerchant = cleanMerchant;
 const displayMerchant = (t: Transaction) => t.merchant ? displayMerchantName(t.merchant, t.category) : t.description;
 const rules: [RegExp, Category][] = [ [/shoppers/, 'health'], [/payroll|salary|direct deposit/, 'income'], [/\brent\b|mortgage/, 'housing'], [/whole foods|trader joe|grocery|market|aldi|kroger|loblaws|no frills|freshco|sobeys|food basics|real canadian superstore|\bmetro\b/, 'groceries'], [/doordash|uber eats|skip the dishes|restaurant|cafe|coffee|chipotle|sweetgreen|pizza|starbucks|tim hortons|\b(?:bbq|grill|kitchen|sushi|pho|ramen|bar|pub|diner|bistro|shawarma|burgers?|tacos?|bakery|korean|thai|indian)\b|\ba and w\b|harvey s|mary brown|popeyes|mcdonald|\bsubway\b|freshii/, 'dining'], [/convenien|\bvariety\b|\bmart\b|hasty market|mac s|circle k|lcbo|beer store/, 'groceries'], [/uber|lyft|\bshell\b|transit|\bgas\b|\bttc\b|presto|translink|compass|\besso\b|petro|husky|pioneer|ultramar/, 'transport'], [/netflix|spotify|hulu|adobe|icloud|amazon prime|crave|disney|\bgym\b|fitness/, 'subscriptions'], [/amazon|target|zara|nike|store|walmart|costco|dollarama|canadian tire/, 'shopping'], [/electric|water|internet|verizon|utility|rogers|bell mobility|bell canada|telus|fido|koodo|public mobile|virgin plus/, 'utilities'], [/pharmacy|doctor|dental|cvs|shoppers/, 'health'], [/cinema|theater|concert/, 'entertainment'], [/airline|hotel|airbnb/, 'travel'], [/overdraft|interest|late fee|bank fee|\bnsf\b|service charge/, 'fees'] ];
-export function categorize(description: string): Category { const merchant = normalizeMerchant(description); return rules.find(([r]) => r.test(merchant))?.[1] ?? 'other'; }
-export function excluded(description: string) { return /\btransfer\b|credit card payment|card autopay|payment thank you/i.test(description); }
+export function categorize(description: string): Category { if (personToPerson.test(description)) return /\brent\b|\blandlord\b/i.test(description) ? 'housing' : 'other'; const merchant = normalizeMerchant(description); return rules.find(([r]) => r.test(merchant))?.[1] ?? 'other'; }
+// Own-account transfers and card payments are excluded; e-Transfers to people (rent, splitting bills) are real spending.
+export function excluded(description: string) { return !personToPerson.test(description) && /\btransfer\b|credit card payment|card autopay|payment thank you/i.test(description); }
 const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const fullMonthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 export function parseDate(input: string, order: 'MDY' | 'DMY' = 'MDY'): string | null {
@@ -114,6 +115,10 @@ export function buildReport(transactions: Transaction[], goal: Goal) {
   const paydayDates = active.filter(t=>t.amount>0).map(t=>Date.parse(t.date)); const afterPayday = active.filter(t=>t.amount<0 && paydayDates.some(d=>Date.parse(t.date)>=d && Date.parse(t.date)-d<5*86400000)).reduce((s,t)=>s-t.amount,0);
   const categoryChanges = byCategory.map(c => { const prevMonth=monthly.at(-2)?.month; const recent=active.filter(t=>t.category===c.category && t.amount<0 && t.date.startsWith(last)).reduce((s,t)=>s-t.amount,0); const previous=prevMonth?active.filter(t=>t.category===c.category && t.amount<0 && t.date.startsWith(prevMonth)).reduce((s,t)=>s-t.amount,0):0; return {...c,recent,previous,change:recent-previous}; });
   return { months, first,last,income,spending,leftover,byCategory,monthly,required,gap,recurring,plan,planSavings,projected,fixed:byCategory.filter(c=>c.fixed).reduce((s,c)=>s+c.monthly,0), flexible:byCategory.filter(c=>!c.fixed).reduce((s,c)=>s+c.monthly,0),smallMonthly:Math.round(small.reduce((s,t)=>s-t.amount,0)/months),smallCount:Math.round(small.length/months),weekday,topMerchants:[...merchantMap.values()].sort((a,b)=>b.total-a.total).slice(0,5),frequentMerchants:[...merchantMap.values()].sort((a,b)=>b.count-a.count).slice(0,5),afterPayday:Math.round(afterPayday/months),categoryChanges,fees:fees?.monthly??0 };
+}
+/** Scorecards with the same key show the same numbers, so saving one again would change nothing. */
+export function scorecardKey(month: string, s: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: { id: string; actual: number; status: string }[] }) {
+  return JSON.stringify([month.slice(0, 7), s.saved, s.cumulative, s.projected?.slice(0, 7) ?? null, s.adjustment, s.results.map(r => [r.id, r.actual, r.status]).sort()]);
 }
 export function scoreCommitments(transactions: Transaction[], commitments: Commitment[], goal: Goal, month: string) {
   const currency = goal.currency ?? 'USD';

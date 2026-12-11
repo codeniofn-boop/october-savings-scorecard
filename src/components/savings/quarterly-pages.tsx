@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, Info, Pencil, Plus, RotateCcw, Target, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { categoryLabels, money, scoreCommitments } from '@/domain/engine';
+import { categoryLabels, money, scoreCommitments, scorecardKey } from '@/domain/engine';
 import { strategyLabels, suggestionRangeText, suggestionToCommitment, type QuarterSuggestion, type SpendingFinding } from '@/domain/quarterly';
 import { nextCommitmentMonth, useReport, useWorkspace } from './workspace';
 import { EmptyState, PageHeader } from './shell';
@@ -135,9 +135,16 @@ export function QuarterlyScorecardPage() {
   const r = useReport();
   const month = w.scorecardMonth || nextCommitmentMonth(r.quarter.last);
   const score = useMemo(() => scoreCommitments(w.transactions, w.commitments, w.goal, month), [w.transactions, w.commitments, w.goal, month]);
+  // Save only when the numbers differ from what's already saved, not on every visit or recalculation.
+  const savedKey = useMemo(() => { const saved = w.scorecards.find(s => s.month === month && s.currency === w.currency); return saved ? scorecardKey(saved.month, saved) : null; }, [w.scorecards, month, w.currency]);
+  const pendingKey = useRef<string | null>(null);
   useEffect(() => {
-    if (w.isAuthenticated && w.hasScorecardMonth) void w.saveScorecard(month, score);
-  }, [w.isAuthenticated, w.hasScorecardMonth, w.saveScorecard, score, month]);
+    if (!w.isAuthenticated || !w.hasScorecardMonth) return;
+    const key = scorecardKey(month, score);
+    if (key === savedKey || key === pendingKey.current) return;
+    pendingKey.current = key;
+    void w.saveScorecard(month, score);
+  }, [w.isAuthenticated, w.hasScorecardMonth, w.saveScorecard, score, month, savedKey]);
   return <><PageHeader eyebrow="PROGRESS, NOT PERFECTION" title="Look how far you’ve come." description={`${monthName(month)} · ${w.currency} commitments scored from your own transactions.`} />
     {!w.hasScorecardMonth ? <div className="scorecard-start"><span className="large-goal-icon"><Target size={36} /></span><h2>Your next month is a fresh opportunity.</h2><p>Add a statement for {monthName(nextCommitmentMonth(r.quarter.last))} after choosing commitments to see what actually happened.</p>{w.currency === 'USD' && <Button disabled={!w.ready || w.saving} onClick={() => void w.loadSamples(true)}>Load fourth sample month<ArrowRight /></Button>}<Button variant="link" asChild><Link to="/upload">Or upload your own statement</Link></Button></div> : <>
       <div className="summary-grid"><div className="summary-card"><div className="summary-label">Saved this month</div><strong>{money(score.saved, w.currency)}</strong><p>Income minus included spending</p></div><div className="summary-card saving-summary"><div className="summary-label">Total saved since starting</div><strong>{money(score.cumulative, w.currency)}</strong><p>Includes your starting savings</p></div><div className="summary-card"><div className="summary-label">Updated goal date</div><strong className="date-stat">{score.projected ? monthName(score.projected.slice(0, 7)) : 'Not yet projected'}</strong><p>At this month’s savings pace</p></div></div>

@@ -140,3 +140,34 @@ describe('More bank date and amount formats',()=>{
   it.each([['1 Sep 2026','2026-09-01'],['01-Sep-2026','2026-09-01'],['Sep 1, 2026','2026-09-01'],['September 1, 2026','2026-09-01'],['Sept. 30, 2026','2026-09-30'],['20260901','2026-09-01'],['31 Feb 2026',null],['1 Foo 2026',null],['Septembre 1, 2026',null]])('%s → %s',(input,date)=>{ expect(parseDate(input)).toBe(date); });
   it.each([['12.34-',-1234],['12.34 DR',-1234],['12.34 CR',1234],['1,234.56 CR',123456],['-1,234.56',-123456],['abc-',null]])('%s → %s',(input,cents)=>{ expect(parseAmount(input)).toBe(cents); });
 });
+
+describe('Person-to-person payments',()=>{
+  it.each(['E-TRANSFER SENT JOHN SMITH','INTERAC E-TRF JANE DOE 123456','SEND E-TFR ***ABC MARIA GARCIA','e-Transfer sent Robert Jones','ZELLE TO ROBERT JONES','VENMO PAYMENT KIM LEE','CASH APP*ALEX PARK'])('%s never keeps the person\'s name',line=>{
+    expect(normalizeMerchant(line)).toBe('personal transfers');
+    expect(excluded(line)).toBe(false);
+  });
+  it('still excludes transfers between your own accounts and card payments',()=>{
+    for (const line of ['TRANSFER TO SAVINGS','ONLINE TRANSFER FROM 1234','CREDIT CARD PAYMENT','PAYMENT THANK YOU']) expect(excluded(line)).toBe(true);
+  });
+  it('keeps Interac debit purchases as the store',()=>{
+    expect(normalizeMerchant('INTERAC PURCHASE LOBLAWS')).not.toBe('personal transfers');
+  });
+  it('counts sent e-Transfers as spending, and rent e-Transfers as housing',()=>{
+    const r=parseCSV('Date,Description,Amount\n2026-09-01,E-TRANSFER SENT JOHN SMITH,-1450.00\n2026-09-02,E-TRANSFER RENT SEPT,-1450.00\n2026-09-03,E-TRANSFER RECEIVED AMY,50.00\n',undefined,false,'CAD');
+    expect(r.transactions.map(t=>[t.merchant,t.category,t.excluded])).toEqual([['personal transfers','other',false],['personal transfers','housing',false],['personal transfers','income',false]]);
+    expect(JSON.stringify(r.transactions.map(t=>t.merchant))).not.toMatch(/john|smith|amy/i);
+  });
+});
+
+import { scorecardKey } from './engine';
+describe('Scorecard saving',()=>{
+  const score={ saved:74700, cumulative:120000, projected:'2027-04', adjustment:'Keep going.', results:[{id:'b',actual:3,status:'met'},{id:'a',actual:12000,status:'partly met'}] };
+  it('treats a reloaded scorecard as unchanged, so it is not saved again',()=>{
+    const fromDatabase={ ...score, projected:'2027-04-01', results:[{id:'a',actual:12000,status:'partly met',title:'x'},{id:'b',actual:3,status:'met'}] };
+    expect(scorecardKey('2026-10-01',fromDatabase)).toBe(scorecardKey('2026-10',score));
+  });
+  it('notices when a number changes',()=>{
+    expect(scorecardKey('2026-10',{...score,saved:74800})).not.toBe(scorecardKey('2026-10',score));
+    expect(scorecardKey('2026-10',{...score,results:[{id:'a',actual:12000,status:'met'},{id:'b',actual:3,status:'met'}]})).not.toBe(scorecardKey('2026-10',score));
+  });
+});

@@ -202,3 +202,16 @@ describe('Switch source label',()=>{
     expect(merchantTableLabel('CAD')).toBe('Canadian merchant table');
   });
 });
+
+import { personalTransfer } from './merchant';
+describe('Person-to-person payments in the report',()=>{
+  it('counts them in spending but never suggests cutting them',()=>{
+    const rows=fixture();
+    for (const month of ['2026-01','2026-02','2026-03']) { rows.push({...tx(`${month}-09`,'x',-30000,'other'),merchant:personalTransfer}); rows.push({...tx(`${month}-19`,'x',-30000,'other'),merchant:personalTransfer}); }
+    const report=buildQuarterlyReport(rows,cadGoal,[],'2026-03');
+    const group=report.merchantGroups.find(g=>g.merchant===personalTransfer)!;
+    expect(group.total).toBe(180000);
+    expect(group.options).toEqual([]);
+    expect(report.suggestions.some(s=>s.merchant===personalTransfer)).toBe(false);
+  });
+});

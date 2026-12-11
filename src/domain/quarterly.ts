@@ -1,4 +1,4 @@
-import { displayMerchantName, mergeTruncatedMerchants } from './merchant';
+import { displayMerchantName, mergeTruncatedMerchants, personalTransfer } from './merchant';
 import { afterPaydaySpending } from './payday';
 import {
   addMonths,
@@ -253,6 +253,8 @@ function withSavings(base: Omit<QuarterSuggestion, 'baseline' | 'target' | 'savi
 }
 
 function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { suggestions: QuarterSuggestion[]; evaluations: StrategyEvaluation[] } {
+  // Payments to people (rent, splitting a bill) aren't a store to cut back at or switch from.
+  if (group.transactions.length && group.transactions.every(t => t.merchant === personalTransfer)) return { suggestions: [], evaluations: strategies.map(strategy => ({ strategy, suggestionId: null, reason: 'Payments to people, such as rent or splitting a bill, are counted in your spending but never suggested as a cut.' })) };
   const suggestions: QuarterSuggestion[] = [];
   const add = (strategy: Strategy, suggestion: QuarterSuggestion) => suggestions.push({ ...suggestion, strategy });
   const monthlyTrips = Math.round(group.trips / 3);

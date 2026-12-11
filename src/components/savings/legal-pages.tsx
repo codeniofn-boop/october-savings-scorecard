@@ -17,7 +17,7 @@ export function PrivacyPage() {
         <li>Your bank statements are read <strong>on your device</strong>. The files themselves are never uploaded.</li>
         <li>If you create an account, the transactions you add are saved to your private account, with card and account numbers removed.</li>
         <li>Nothing goes to an AI service unless you click <strong>Write my savings report</strong> and approve exactly what is sent.</li>
-        <li>We don't sell your data, show ads, or use tracking cookies.</li>
+        <li>We don't sell your data, show ads or add tracking cookies.</li>
         <li>You can delete everything at any time from <Link to="/settings" className="text-primary underline underline-offset-2">Settings</Link>.</li>
       </ul>
     </Section>
@@ -26,7 +26,7 @@ export function PrivacyPage() {
       <p>With an account, these are stored in a database run by <strong>Supabase</strong>. Each record is tied to your account, and the database only lets you read or change your own records:</p>
       <ul>
         <li>Your email address and a securely hashed password.</li>
-        <li>Transactions you add: date, amount, currency, a cleaned-up store name and category. Card and account numbers are removed before saving.</li>
+        <li>Transactions you add: date, amount, currency, category, a cleaned-up store name and the description line from your statement. Card and account numbers are removed before saving.</li>
         <li>Your savings goal, category corrections, the changes you commit to, monthly scorecards and suggestions you dismiss.</li>
         <li>Your latest written savings report.</li>
         <li>Your money profile, only if you save it: your home area, habit summaries, the optional answers you gave (postal code kept to its first three characters) and, only if you tick it, a location rounded to about 1 km.</li>
@@ -35,23 +35,24 @@ export function PrivacyPage() {
     </Section>
     <Section title="The optional AI report">
       <p>When you click <strong>Write my savings report</strong>, you first see a review window listing exactly what will be sent: totals by category and store, the ranked suggestions and any profile details you tick. Only after you approve it is that summary sent to an <strong>OpenAI</strong> model through <strong>Lovable’s AI gateway</strong> to write the report.</p>
-      <p>Raw transactions, statement descriptions, account numbers, your email, postal code and exact location are never sent.</p>
+      <p>Individual transactions, statement description lines, account numbers, your email, postal code and exact location are never sent. Store names are cleaned up first. Only your biggest stores and the ones your suggestions mention are included. The names of people you send e-Transfers to are never sent, and clinics, pharmacies and places of worship appear only as “Private merchant”.</p>
     </Section>
     <Section title="Maps and nearby places">
       <p>If you search for nearby places, the city or postal code you type is sent to <strong>OpenStreetMap</strong> (its Nominatim and Overpass services) to find shops near you. If you use <strong>Use my current location</strong>, your browser asks your permission first, and only a location rounded to about 1 km is sent to OpenStreetMap to name your area.</p>
     </Section>
     <Section title="Cookies and browser storage">
-      <p>When you're signed in, your browser keeps a sign-in token so you stay signed in. We don't use advertising or analytics cookies. Your financial data is not kept in browser storage.</p>
+      <p>When you're signed in, your browser keeps a sign-in token so you stay signed in. Pocketplan adds no advertising or tracking cookies. Your financial data is not kept in browser storage.</p>
     </Section>
-    <Section title="Deleting your data">
+    <Section title="Getting a copy or deleting your data">
       <ul>
+        <li><strong>Download my data</strong> in Settings gives you a copy of everything saved to your account (JSON), or your transactions as a spreadsheet (CSV).</li>
         <li><strong>Clear my saved workspace</strong> in Settings removes your transactions, goal, corrections, commitments, scorecards, reports and money profile, and keeps your account.</li>
         <li><strong>Delete my account</strong> in Settings removes all of the above and your account itself. This can't be undone.</li>
         <li>Your money profile can also be deleted on its own from the <Link to="/profile" className="text-primary underline underline-offset-2">Your money profile</Link> page.</li>
       </ul>
     </Section>
     <Section title="Where the app runs">
-      <p>Pocketplan is built and hosted with <strong>Lovable</strong>. Account data is stored by Supabase. These providers process data only to run the service.</p>
+      <p>Pocketplan is built and hosted with <strong>Lovable</strong>. Account data is stored by Supabase. When you ask for a written report, the summary you approve is processed by OpenAI through Lovable’s AI gateway. Lovable also keeps basic visit statistics and technical error reports for the site; Pocketplan doesn’t send it your statements or transactions. These providers process data to run the service.</p>
     </Section>
     <Section title="Questions">
       <p>Write to <Contact />. If we change this policy, we'll update the date at the top of this page.</p>
@@ -94,13 +95,15 @@ export function TermsPage() {
 
 const faqs: Array<[string, ReactNode]> = [
   ['How do I get started?', <>Click <strong>Upload statements</strong> and choose a CSV or PDF export from your bank, or click <strong>Try with sample data</strong> to look around first. Three months of statements give the best report.</>],
-  ['Which files work?', <>CSV exports from most Canadian and US banks, and many PDF statements. If a file can't be read, export it as CSV from your online banking and try again.</>],
+  ['Which files work?', <>CSV exports from most Canadian and US banks work best. Some PDF statements work too, but many bank PDFs can't be read reliably yet, so use a CSV export from your online banking when you can.</>],
   ['Are my statements uploaded?', <>No. They're read on your device. If you're signed in, only the transactions you add are saved, with card and account numbers removed.</>],
   ['Why do I need an account?', <>You don't, to try it. Without an account, everything disappears when you refresh. An account keeps your plan, goal and progress.</>],
   ['A purchase is in the wrong category', <>Open <Link to="/transactions" className="text-primary underline underline-offset-2">Transactions</Link> and change its category. Your report updates straight away.</>],
   ['What does “Exact” or “Estimate” mean?', <><strong>Exact</strong> savings use the amounts in your statements. <strong>Estimate</strong> is a typical range for switching stores or plans; check current prices before you switch.</>],
   ['What is the AI report?', <>An optional, friendlier write-up of your plan. You see exactly what will be sent before anything goes to the AI, and every sentence is checked against your numbers. If AI isn't available, you get the built-in report instead.</>],
   ['How do I remove the sample data?', <>Go to <Link to="/settings" className="text-primary underline underline-offset-2">Settings</Link> and click <strong>Clear sample data</strong>. Your own uploads stay.</>],
+  ['Are e-Transfers counted?', <>Yes. e-Transfers and other payments to people (rent, splitting a bill) count as spending under “e-Transfers and personal payments”, without the person's name. Transfers between your own accounts and credit card payments are left out. e-Transfers that mention rent go to Housing automatically. If your e-Transfers are mostly rent, change the category on <Link to="/transactions" className="text-primary underline underline-offset-2">Transactions</Link>; this changes all of them together.</>],
+  ['How do I get a copy of my data?', <>In <Link to="/settings" className="text-primary underline underline-offset-2">Settings</Link>, under <strong>Download my data</strong>, choose <strong>Everything (JSON)</strong> or <strong>Transactions (CSV)</strong>.</>],
   ['How do I delete my data or account?', <>In <Link to="/settings" className="text-primary underline underline-offset-2">Settings</Link>: <strong>Clear my saved workspace</strong> removes your data, and <strong>Delete my account</strong> removes everything including the account.</>],
   ['I forgot my password', <>On the <Link to="/auth" className="text-primary underline underline-offset-2">sign-in page</Link>, click <strong>Forgot your password?</strong> and follow the link in the email.</>],
 ];
