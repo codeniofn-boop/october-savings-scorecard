@@ -22,7 +22,7 @@ export function PrivacyPage() {
       </ul>
     </Section>
     <Section title="What we store, and where">
-      <p>Without an account, everything stays in your browser and is gone when you refresh or close the page.</p>
+      <p>Without an account, your transactions stay in your browser and are gone when you refresh or close the page.</p>
       <p>With an account, these are stored in a database run by <strong>Supabase</strong>. Each record is tied to your account, and the database only lets you read or change your own records:</p>
       <ul>
         <li>Your email address and a securely hashed password.</li>
@@ -41,7 +41,7 @@ export function PrivacyPage() {
       <p>If you search for nearby places, the city or postal code you type is sent to <strong>OpenStreetMap</strong> (its Nominatim and Overpass services) to find shops near you. If you use <strong>Use my current location</strong>, your browser asks your permission first, and only a location rounded to about 1 km is sent to OpenStreetMap to name your area.</p>
     </Section>
     <Section title="Cookies and browser storage">
-      <p>When you're signed in, your browser keeps a sign-in token so you stay signed in. Pocketplan adds no advertising or tracking cookies. Your financial data is not kept in browser storage.</p>
+      <p>When you're signed in, your browser keeps a sign-in token so you stay signed in. Pocketplan adds no advertising or tracking cookies. Your financial data is not kept in browser storage. If you choose columns for a bank file, the column names you picked are remembered in this browser so your next file from that bank is ready; no rows or amounts are kept.</p>
     </Section>
     <Section title="Getting a copy or deleting your data">
       <ul>
