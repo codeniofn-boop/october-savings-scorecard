@@ -1,6 +1,8 @@
 import type { Commitment, Currency, Transaction } from './engine';
 
 export const defaultCurrency: Currency = 'CAD';
+/** The sample statements in public/samples are Canadian, in CAD (scripts/generate-samples.ts). */
+export const sampleCurrency: Currency = 'CAD';
 export function onlySampleRows(rows: Transaction[]) {
   return rows.length > 0 && rows.every(row => row.sample);
 }

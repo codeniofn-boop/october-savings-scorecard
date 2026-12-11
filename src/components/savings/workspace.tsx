@@ -7,7 +7,7 @@ import { buildQuarterlyReport, quarterForTransactions, type SuggestionReview } f
 import { useAuth } from './auth';
 import { WorkspaceContext as Context } from './workspace-context';
 import { filterSuggestions, type MoneyProfile } from '@/domain/profile';
-import { commitmentIsSample, defaultCurrency, keepRealRecords, preferredCurrency, scorecardIsSample } from '@/domain/sample-origin';
+import { commitmentIsSample, defaultCurrency, keepRealRecords, preferredCurrency, sampleCurrency, scorecardIsSample } from '@/domain/sample-origin';
 import {
   clearSamplesFn,
   clearWorkspaceFn,
@@ -34,7 +34,7 @@ async function readSamples(fourth = false) {
   for (const month of months) {
     const response = await fetch(`/samples/2026-${month}-signed.csv`);
     if (!response.ok) throw new Error('Sample statements could not be loaded.');
-    const parsed = parseCSV(await response.text(), undefined, true, 'USD');
+    const parsed = parseCSV(await response.text(), undefined, true, sampleCurrency);
     if (parsed.needsMapping) throw new Error('The sample statement needs review.');
     all.push(...parsed.transactions);
   }
@@ -123,7 +123,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const corrected = rows.map(t => ({ ...t, category: rules[t.merchant] ?? t.category }));
       if (user) await saveTransactions({ data: { transactions: corrected, sourceFormat: 'sample' } });
       setTransactions(previous => deduplicate(previous, corrected));
-      setCurrency('USD');
+      setCurrency(sampleCurrency);
       toast.success(fourth ? 'October is ready. Your scorecard is updated.' : 'Three sample months are ready.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load samples.');
