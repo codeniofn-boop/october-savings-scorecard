@@ -27,7 +27,7 @@ export function categorize(description: string): Category { if (personToPerson.t
 // Rows saved before the e-Transfer rule keep their old category (often "fees"); sent person-to-person payments follow the current rule on load.
 export function savedCategory(description: string, amountCents: number, stored: Category): Category { return amountCents < 0 && personToPerson.test(description) ? categorize(description) : stored; }
 // Own-account transfers and card payments are excluded; e-Transfers to people (rent, splitting bills) are real spending.
-export function excluded(description: string) { return !personToPerson.test(description) && /\btransfer\b|credit card payment|card autopay|payment thank you/i.test(description); }
+export function excluded(description: string) { return !personToPerson.test(description) && /\btransfer\b|credit card payment|card autopay|\bpayment\b[\s-]*(?:received[\s-]*)?(?:-\s*)?thank you|paiement\s*-?\s*merci|^payment from\b/i.test(description); }
 const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const fullMonthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 export function parseDate(input: string, order: 'MDY' | 'DMY' = 'MDY'): string | null {
