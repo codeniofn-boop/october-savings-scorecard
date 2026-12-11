@@ -34,3 +34,28 @@ describe('Transactions page filters', () => {
     expect(filterTransactions(rows, { month: 'all', category: 'all', search: '' })).toHaveLength(5);
   });
 });
+
+import { rowLabels, spansYears } from './transactions-view';
+describe('Transactions rows read as stores', () => {
+  it('shows the clean store name first and the statement line under it', () => {
+    const row = t('2026-09-08', 'IDP PURCHASE - 1234 SHOPPERS DRUG M', -2340, { merchant: 'shoppers drug mart', category: 'health' });
+    expect(rowLabels(row, false)).toEqual({ store: 'Shoppers Drug Mart', line: 'IDP PURCHASE - 1234 SHOPPERS DRUG M', initial: 'S', date: 'Sep 8' });
+  });
+  it('starts the badge with the first character of the store, never a bracket', () => {
+    expect(rowLabels(t('2026-09-03', '[DN]TIM HORTONS #2241', -485, { merchant: 'tim hortons' }), false).initial).toBe('T');
+    expect(rowLabels(t('2026-09-03', '7-ELEVEN #33', -300, { merchant: '7 eleven' }), false).initial).toBe('7');
+  });
+  it('hides a repeated statement line when it says the same as the store name', () => {
+    expect(rowLabels(t('2026-09-15', 'PAYROLL DEPOSIT', 210000, { merchant: 'payroll deposit' }), false).line).toBe('');
+  });
+  it('adds the year to dates only when the list covers more than one year', () => {
+    expect(spansYears([t('2025-12-30', 'A', -1), t('2026-01-02', 'B', -1)])).toBe(true);
+    expect(spansYears(rows)).toBe(false);
+    expect(rowLabels(t('2025-12-30', 'LOBLAWS', -100, { merchant: 'loblaws' }), true).date).toBe('Dec 30, 2025');
+  });
+  it('finds a purchase by its store name as well as its statement line', () => {
+    const list = [t('2026-09-08', 'IDP PURCHASE - 1234 SHOPPERS DRUG M', -2340, { merchant: 'shoppers drug mart', category: 'health' })];
+    expect(filterTransactions(list, { search: 'shoppers drug mart' })).toHaveLength(1);
+    expect(filterTransactions(list, { search: 'idp purchase' })).toHaveLength(1);
+  });
+});
