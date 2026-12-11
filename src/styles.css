@@ -149,3 +149,9 @@
 /* Footer "Share Pocketplan" link-style button */
 .footer-share{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
 .footer-share:hover{color:var(--foreground);}
+
+/* Upload page: "How do I get a CSV from my bank?" */
+.bank-tips{margin-top:1rem;border:1px solid var(--border);border-radius:var(--radius);padding:.75rem 1rem;font-size:.875rem;background:var(--card);}
+.bank-tips summary{cursor:pointer;font-weight:600;}
+.bank-tips ol{margin:.75rem 0 .5rem 1.1rem;list-style:decimal;display:grid;gap:.35rem;}
+.bank-tips p{color:var(--muted-foreground);font-size:.8125rem;}

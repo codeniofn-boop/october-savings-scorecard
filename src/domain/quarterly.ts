@@ -147,6 +147,8 @@ interface MerchantBenchmark {
 }
 
 // Ranges are deliberately rough planning estimates, not claimed prices or live offers.
+/** When the typical savings ranges below were last reviewed. Shown next to every estimate; update it when you refresh the table. */
+export const estimatesReviewed = 'as of Dec 2026';
 export const canadianMerchants: MerchantBenchmark[] = [
   { key: 'loblaws', aliases: ['loblaws', 'real canadian superstore'], family: 'grocery', category: 'groceries', alternatives: [{ name: 'No Frills', savingsPercent: [5, 15] }, { name: 'FreshCo', savingsPercent: [5, 15] }], loyalty: { name: 'PC Optimum', savingsPercent: [1, 3] } },
   { key: 'no-frills', aliases: ['no frills'], family: 'grocery', category: 'groceries', cheaper: true, loyalty: { name: 'PC Optimum', savingsPercent: [1, 3] } },

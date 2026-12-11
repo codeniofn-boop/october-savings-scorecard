@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { estimatesReviewed } from '@/domain/quarterly';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, Check, CheckCircle2, ChevronDown, Info, Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { NarrativeReport } from './narrative-report';
 import { isChallenge } from '@/domain/challenges';
 
 const confidenceLabels: Record<QuarterSuggestion['confidence'], string> = { exact: 'Exact', 'published price': 'Published price', 'estimate range': 'Estimate' };
-const sourceLabels: Record<QuarterSuggestion['source'], string> = { transactions: 'From your statements', 'Canadian merchant table': 'Typical savings range', 'US merchant table': 'Typical savings range', 'your entered price': 'Your price' };
+const sourceLabels: Record<QuarterSuggestion['source'], string> = { transactions: 'From your statements', 'Canadian merchant table': `Typical savings range (${estimatesReviewed})`, 'US merchant table': `Typical savings range (${estimatesReviewed})`, 'your entered price': 'Your price' };
 const findingLabels: Record<SpendingFinding['type'], string> = { 'price-increase': 'Price went up', 'duplicate-subscription': 'Possible duplicate', 'after-payday-spike': 'After payday', 'frequent-small-purchases': 'Small purchases' };
 
 function monthName(month: string) {
@@ -66,6 +67,7 @@ export function QuarterlyReportPage() {
   const r = useReport();
   const [tab, setTab] = useState('suggestions');
   const [editing, setEditing] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [city, setCity] = useState<string | null>(null);
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[] | null>(null);
   useEffect(() => { setNearbyPlaces(null); setCity(null); }, [w.currency]);
@@ -87,7 +89,7 @@ export function QuarterlyReportPage() {
     {tab === 'suggestions' && <>
       <div className="report-summary"><div><span>Quarter spending</span><strong>{money(r.quarterSpending, w.currency)}</strong></div><div><span>Monthly average</span><strong>{money(r.spending, w.currency)}</strong></div><div><span>Yearly pace</span><strong className="positive">{money(r.spending * 12, w.currency)}</strong></div></div>
       <div className="info-banner"><Info size={17} />Suggestions are ranked by savings divided by effort. Choosing one does not add overlapping savings together.</div>
-      <div className="quarter-suggestion-list">{r.suggestions.map(suggestion => {
+      <div className="quarter-suggestion-list">{r.suggestions.filter((s, index) => showAll || index < 3 || activeCommitments.some(c => c.id === s.id) || editing === s.id).map(suggestion => {
         const selected = activeCommitments.some(c => c.id === suggestion.id);
         return <article className="quarter-suggestion" key={suggestion.id}>
           <div className="suggestion-rank">{String(suggestion.rank).padStart(2, '0')}</div>
@@ -98,6 +100,7 @@ export function QuarterlyReportPage() {
           {(suggestion.strategy === 'switch-store' || suggestion.strategy === 'switch-plan') && nearbyPlaces !== null && <div className="suggestion-nearby"><h3>Nearby options</h3><p className="text-xs text-muted-foreground my-2">Check current prices before you switch.</p><NearbyList places={alternativesFor(nearbyPlaces, suggestion.category, suggestion.merchant, suggestion.name)} currency={w.currency} />{!alternativesFor(nearbyPlaces, suggestion.category, suggestion.merchant, suggestion.name).length && <p className="text-xs text-muted-foreground">No matching places nearby.</p>}<p className="location-attribution">© OpenStreetMap contributors</p></div>}
         </article>;
       })}</div>
+      {r.suggestions.length > 3 && <Button variant="ghost" className="mt-3" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show the top 3 only' : `Show all ${r.suggestions.length} ideas`}</Button>}
       {!r.suggestions.length && <div className="empty-state"><h2>No active suggestions.</h2><p>Restore a dismissed option below or review the merchant evaluations.</p></div>}
       {r.dismissedSuggestions.length > 0 && <section className="report-section"><h2>Dismissed suggestions</h2><p>Restoring removes the saved dismissal for this quarter.</p>{r.dismissedSuggestions.map(suggestion => <div className="dismissed-row" key={suggestion.id}><span>{suggestion.title}</span><Button variant="outline" size="sm" onClick={() => void w.reviewSuggestion(quarterStart, { suggestionId: suggestion.id, dismissed: false })}><RotateCcw />Restore</Button></div>)}</section>}
     </>}
@@ -122,7 +125,7 @@ export function QuarterlyCommitmentsPage() {
   const w = useWorkspace();
   const r = useReport();
   const active = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency && !isChallenge(c));
-  if (!w.analysis.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="LESS PRESSURE. MORE FOLLOW-THROUGH." title="Small promises to yourself." description="Choose up to three quarterly suggestions." /><EmptyState /></>;
+  if (!w.analysis.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="MY COMMITMENTS" title="Small promises to yourself." description="Choose up to three quarterly suggestions." /><EmptyState /></>;
   return <><PageHeader eyebrow={`${w.currency} · ${quarterName(r.quarter.first, r.quarter.last)}`} title="Turn a suggestion into a target." description="Pick up to three changes. Your next monthly check-in measures the same merchant and currency." />
     <CoverageNote />
     <div className="commitment-summary"><span><CheckCircle2 size={20} /><strong>{active.length} of 3</strong> commitments chosen</span><span><strong>{money(active.reduce((sum, c) => sum + c.savings, 0), w.currency)}</strong> potential monthly savings</span></div>

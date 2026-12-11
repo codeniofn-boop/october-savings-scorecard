@@ -43,7 +43,7 @@ export function ProfilePage() {
     setSaveDevice(Boolean(p?.roundedLocation));
   }, [w.profile]);
 
-  if (!rows.length) return <><PageHeader eyebrow="MADE FOR YOU, ON YOUR DEVICE" title="Your money profile" description="Upload statements or load samples to build your profile." /><EmptyState /></>;
+  if (!rows.length) return <><PageHeader eyebrow="WORKED OUT ON YOUR DEVICE" title="Your money profile" description="Upload statements or load samples to build your profile." /><EmptyState /></>;
 
   function useDeviceLocation() {
     if (!('geolocation' in navigator)) { setGeoStatus('Your browser does not offer location.'); return; }
@@ -74,7 +74,7 @@ export function ProfilePage() {
   function chooseArea(area: string | null) { setHomeArea(area); setChanging(false); stayInForm.current = true; void save(area, true); }
   const saved = w.profile;
   return <>
-    <PageHeader eyebrow="MADE FOR YOU, ON YOUR DEVICE" title="Your money profile" description="Worked out from your statements in this browser. Only the summary you save below is kept — never your statements." />
+    <PageHeader eyebrow="WORKED OUT ON YOUR DEVICE" title="Your money profile" description="Worked out from your statements in this browser. Only the summary you save below is kept — never your statements." />
     {saved && !editing && <section className="settings-section" aria-label="Saved profile"><div className="section-heading"><h2 className="flex items-center gap-2"><UserRound size={19} />What’s saved{w.isAuthenticated ? ' to your account' : ' in this session'}</h2><div className="flex gap-2"><Button variant="outline" onClick={() => setEditing(true)}><Pencil />Edit</Button><Button variant="outline" disabled={w.saving} onClick={() => void w.deleteProfile()}><Trash2 />Delete</Button></div></div>
       <ul className="text-sm space-y-1"><li>Home area: <strong>{saved.homeArea ?? 'Not set'}</strong></li><li>Possible second area: {saved.secondArea ?? 'None'}</li><li>Trips: {saved.trips.length ? saved.trips.map(t => `${t.area} (${t.start} to ${t.end}, ${t.purchases} purchases)`).join('; ') : 'None'}</li>
         <li>Habit summaries: {saved.habits.length ? saved.habits.map(h => h.title).join('; ') : 'None'}</li><li>Household size: {saved.answers.householdSize ?? 'Skipped'}</li><li>Getting around: {saved.answers.transport ? transportLabels[saved.answers.transport] : 'Skipped'}</li>
