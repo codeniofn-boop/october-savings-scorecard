@@ -107,3 +107,23 @@ describe('Opening Transactions from a link', () => {
     expect(readTransactionsSearch({ q: 'x'.repeat(200) })).toEqual({ q: 'x'.repeat(80) });
   });
 });
+
+describe('Sorting and searching by amount', () => {
+  it('sorts by date either way, or by the largest amounts out or in', () => {
+    expect(filterTransactions(rows, { sort: 'oldest' }).map(r => r.date)[0]).toBe('2026-08-30');
+    expect(filterTransactions(rows, { sort: 'largest-out' }).map(r => r.amount)).toEqual([-50000, -6210, -4000, -485, 210000]);
+    expect(filterTransactions(rows, { sort: 'largest-in' }).map(r => r.amount)[0]).toBe(210000);
+  });
+  it('finds an exact amount, with or without a dollar sign', () => {
+    expect(filterTransactions(rows, { search: '62.10' }).map(r => r.amount)).toEqual([-6210]);
+    expect(filterTransactions(rows, { search: '$4.85' }).map(r => r.amount)).toEqual([-485]);
+    expect(filterTransactions(rows, { search: '2,100.00' }).map(r => r.amount)).toEqual([210000]);
+  });
+  it('treats a whole number as any amount in that dollar', () => {
+    expect(filterTransactions(rows, { search: '62' }).map(r => r.amount)).toEqual([-6210]);
+    expect(filterTransactions(rows, { search: '40' }).map(r => r.amount)).toEqual([-4000]);
+  });
+  it('still finds text that happens to be a number', () => {
+    expect(filterTransactions([t('2026-09-01', '7-ELEVEN #33', -300, { merchant: '7 eleven' })], { search: '33' })).toHaveLength(1);
+  });
+});

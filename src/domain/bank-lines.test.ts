@@ -38,3 +38,13 @@ describe('Bill payments and automatic debits', () => {
     expect(shown('SHOPPERS DRUG MART #1234')).toBe('Shoppers Drug Mart');
   });
 });
+
+describe('Common Canadian shops count as shopping', () => {
+  it.each(['BEST BUY #77', 'STAPLES 123', 'IKEA ETOBICOKE', 'WINNERS 0442', 'HOMESENSE 22', 'MARSHALLS #9', 'SPORT CHEK 301', 'THE HOME DEPOT 7011', 'RONA 4455', "LOWE'S #2234", 'INDIGO 911', 'H&M 0123', 'UNIQLO TORONTO', 'OLD NAVY 5521', 'GAP 1234', 'HUDSONS BAY 12', 'SIMONS TORONTO', 'EBAY O*12-34', 'ETSY.COM'])('%s', line => {
+    expect(categorize(line)).toBe('shopping');
+  });
+  it('does not mistake words that only contain those names', () => {
+    expect(categorize('SINGAPORE RESTAURANT')).not.toBe('shopping');
+    expect(categorize('RONALD MCDONALD HOUSE')).not.toBe('shopping');
+  });
+});

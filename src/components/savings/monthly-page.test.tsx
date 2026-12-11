@@ -8,9 +8,11 @@ import { MonthlyCheckInPage } from './monthly-page';
 
 const { toast } = vi.hoisted(() => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
+const { linkSearch } = vi.hoisted(() => ({ linkSearch: { value: {} as Record<string, unknown> } }));
 vi.mock('@tanstack/react-router', async original => ({
   ...await original<object>(),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => <a href={to} {...rest}>{children}</a>,
+  useSearch: () => linkSearch.value,
 }));
 
 const goal: Goal = { name: 'Emergency fund', amount: 500000, date: '2027-06-01', income: null, startingSavings: 0, currency: 'CAD' };
@@ -79,6 +81,17 @@ describe('Monthly check-in screen', () => {
     fireEvent.change(picker(), { target: { value: '2026-08' } });
     expect(picker()).toHaveValue('2026-08');
     expect(within(spentCard()).getByText('Spent in Aug')).toBeInTheDocument();
+  });
+
+  it('opens on the month a link asks for, and ignores one with no statements', () => {
+    linkSearch.value = { month: '2026-09' };
+    const first = render(<Harness signedIn />);
+    expect(picker()).toHaveValue('2026-09');
+    first.unmount();
+    linkSearch.value = { month: '2025-01' };
+    render(<Harness signedIn />);
+    expect(picker()).toHaveValue('2026-10');
+    linkSearch.value = {};
   });
 
   it('compares spending with the usual month', () => {

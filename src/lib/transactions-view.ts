@@ -10,12 +10,33 @@ export function transactionMonths(rows: Pick<Transaction, 'date'>[]) {
 }
 
 /** month: "YYYY-MM" or "all"; category: a category, "excluded" or "all"; search: matched against the statement description. */
-export function filterTransactions<T extends Transaction>(rows: T[], { month = 'all', category = 'all', search = '' }: { month?: string; category?: string; search?: string }): T[] {
+export type TransactionSort = 'newest' | 'oldest' | 'largest-out' | 'largest-in';
+export const transactionSorts: [TransactionSort, string][] = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['largest-out', 'Largest spending'], ['largest-in', 'Largest money in']];
+
+/** "23.40", "$23.40" or "2,100.00" finds that amount; a whole number like "23" finds any amount from $23.00 to $23.99. */
+function amountMatcher(text: string): ((cents: number) => boolean) | null {
+  const m = text.replace(/[$\s]/g, '').match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/);
+  if (!m) return null;
+  const dollars = Number(m[1]!.replace(/,/g, ''));
+  if (m[2] === undefined) return cents => Math.floor(Math.abs(cents) / 100) === dollars;
+  const wanted = dollars * 100 + Number(m[2].padEnd(2, '0'));
+  return cents => Math.abs(cents) === wanted;
+}
+
+const sorters: Record<TransactionSort, (a: Transaction, b: Transaction) => number> = {
+  newest: (a, b) => b.date.localeCompare(a.date),
+  oldest: (a, b) => a.date.localeCompare(b.date),
+  'largest-out': (a, b) => a.amount - b.amount || b.date.localeCompare(a.date),
+  'largest-in': (a, b) => b.amount - a.amount || b.date.localeCompare(a.date),
+};
+
+export function filterTransactions<T extends Transaction>(rows: T[], { month = 'all', category = 'all', search = '', sort = 'newest' }: { month?: string; category?: string; search?: string; sort?: TransactionSort }): T[] {
   const text = search.trim().toLowerCase();
+  const amount = amountMatcher(text);
   return rows.filter(t => (month === 'all' || t.date.startsWith(`${month}-`))
     && (category === 'all' || (category === 'excluded' ? t.excluded : t.category === category))
-    && (!text || t.description.toLowerCase().includes(text) || displayMerchantName(t.merchant, t.category).toLowerCase().includes(text)))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    && (!text || t.description.toLowerCase().includes(text) || displayMerchantName(t.merchant, t.category).toLowerCase().includes(text) || (amount?.(t.amount) ?? false)))
+    .sort(sorters[sort] ?? sorters.newest);
 }
 
 /** True when the rows cover more than one calendar year, so dates need the year. */

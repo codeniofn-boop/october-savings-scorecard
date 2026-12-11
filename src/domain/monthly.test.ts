@@ -219,3 +219,51 @@ describe('What if', () => {
     expect(goalWhatIf(goal, [], '2026-09', 50000)).toEqual({ projected: '2027-05', monthsSooner: null });
   });
 });
+
+import { biggestPurchases, goalHistory, nextStep } from './monthly';
+describe('Your next step this month', () => {
+  const today = new Date('2026-10-14T12:00:00Z');
+  it('asks for a check-in on the latest finished month that has none', () => {
+    expect(nextStep(['2026-08', '2026-09'], ['2026-08'], today)).toEqual({ kind: 'check-in', month: '2026-09' });
+  });
+  it('asks for the next statement once that month has ended', () => {
+    expect(nextStep(['2026-08'], ['2026-08'], today)).toEqual({ kind: 'upload', month: '2026-09' });
+    expect(nextStep(['2026-07', '2026-08'], ['2026-07', '2026-08'], new Date('2026-12-02T12:00:00Z'))).toEqual({ kind: 'upload', month: '2026-09' });
+  });
+  it('says you are up to date while the next month is still running', () => {
+    expect(nextStep(['2026-08', '2026-09'], ['2026-08', '2026-09'], today)).toEqual({ kind: 'up-to-date', month: '2026-10', from: '2026-11-01' });
+  });
+  it('waits for the current month to end before asking for its check-in', () => {
+    expect(nextStep(['2026-09', '2026-10'], ['2026-09'], today)).toEqual({ kind: 'up-to-date', month: '2026-10', from: '2026-11-01' });
+  });
+  it('has nothing to say without statements', () => {
+    expect(nextStep([], [], today)).toBeNull();
+  });
+});
+
+describe('Savings goal history', () => {
+  it('lists each confirmed month with a running total that starts from what was already saved', () => {
+    const rows = goalHistory(goal, [{ month: '2026-09', saved: 30000 }, { month: '2026-07', saved: 20000 }, { month: '2026-08', saved: -5000 }]);
+    expect(rows).toEqual([
+      { month: '2026-07', saved: 20000, total: 120000, percent: 24 },
+      { month: '2026-08', saved: -5000, total: 115000, percent: 23 },
+      { month: '2026-09', saved: 30000, total: 145000, percent: 29 },
+    ]);
+  });
+  it('accepts a saved check-in month written as a full date', () => {
+    expect(goalHistory(goal, [{ month: '2026-09-01', saved: 1000 }])[0]!.month).toBe('2026-09');
+  });
+  it('caps the percentage at 100 once the goal is reached', () => {
+    expect(goalHistory(goal, [{ month: '2026-09', saved: 900000 }])[0]!.percent).toBe(100);
+  });
+});
+
+describe('Biggest purchases of the month', () => {
+  it('lists the largest spending first, leaving out transfers, income and other currencies', () => {
+    const rows = [...history(), tx('2026-09-20', 'best buy', -89999, 'shopping'), tx('2026-09-21', 'target', -5000, 'shopping', { currency: 'USD' })];
+    expect(biggestPurchases(rows, 'CAD', '2026-09', 3).map(t => [t.merchant, t.amount])).toEqual([['oak rent', -150000], ['best buy', -89999], ['loblaws', -52000]]);
+  });
+  it('can leave out fixed bills like rent', () => {
+    expect(biggestPurchases(history(), 'CAD', '2026-09', 2, { skipFixed: true }).map(t => t.merchant)).toEqual(['loblaws', 'doordash']);
+  });
+});

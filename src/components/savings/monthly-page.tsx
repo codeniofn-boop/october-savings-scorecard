@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
 import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Eye, Flag, Info, Printer, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { categoryLabels, exactMoney, money, scorecardKey } from '@/domain/engine';
-import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, goalWhatIf, monthAlerts, monthlyTrend, reminderIcs, statementMonths, suggestedSaved, upcomingBills, type MonthAlert } from '@/domain/monthly';
+import { biggestPurchases, checkInAdjustment, checkInCommitments, compareMonth, goalProgress, goalWhatIf, monthAlerts, monthlyTrend, reminderIcs, statementMonths, suggestedSaved, upcomingBills, type MonthAlert } from '@/domain/monthly';
 import { displayMerchantName } from '@/domain/merchant';
 import { challengesCompleted, isChallenge, suggestChallenges } from '@/domain/challenges';
 import { useWorkspace } from './workspace';
@@ -40,11 +40,15 @@ function downloadReminder(day: number) {
 export function MonthlyCheckInPage() {
   const w = useWorkspace();
   const months = useMemo(() => statementMonths(w.analysis, w.currency), [w.analysis, w.currency]);
-  const [chosen, setChosen] = useState('');
+  const linked = (useSearch({ strict: false }) as { month?: unknown }).month;
+  const [chosen, setChosen] = useState(typeof linked === 'string' ? linked : '');
+  useEffect(() => { if (typeof linked === 'string') setChosen(linked); }, [linked]);
   const month = months.includes(chosen) ? chosen : months.at(-1) ?? '';
 
   const comparison = useMemo(() => month ? compareMonth(w.analysis, w.currency, month) : null, [w.analysis, w.currency, month]);
   const trend = useMemo(() => month ? monthlyTrend(w.analysis, w.currency, month) : [], [w.analysis, w.currency, month]);
+  // Raw rows, so each purchase matches what Transactions shows.
+  const bigPurchases = useMemo(() => month ? biggestPurchases(w.transactions, w.currency, month, 5, { skipFixed: true }) : [], [w.transactions, w.currency, month]);
   const results = useMemo(() => month ? checkInCommitments(w.analysis, w.commitments, w.goal, month) : [], [w.analysis, w.commitments, w.goal, month]);
   const savedCheckIns = useMemo(() => w.scorecards.filter(s => (s.currency ?? 'USD') === w.currency), [w.scorecards, w.currency]);
   const existing = savedCheckIns.find(s => s.month === month);
@@ -138,6 +142,10 @@ export function MonthlyCheckInPage() {
 
     {movers.length > 0 && <section className="report-section"><h2>What changed</h2><p>Compared with your usual month ({comparison.usualMonths.map(shortMonth).join(', ')}).</p>
       <ul className="checkin-movers">{movers.map(c => <li key={c.category}><span><Link to="/transactions" search={{ month, category: c.category }} className="mover-link">{categoryLabels[c.category]}</Link></span><span>{money(c.thisMonth, w.currency)}</span><span className={(c.change ?? 0) > 0 ? 'up' : 'down'}>{signed(c.change ?? 0, w.currency)}</span></li>)}</ul>
+    </section>}
+
+    {bigPurchases.length > 0 && <section className="report-section"><div className="section-heading"><div><h2>Biggest purchases</h2><p>Leaving out regular bills such as rent, utilities and subscriptions.</p></div><Link to="/transactions" search={{ month }} className="text-link no-print">See all of {new Date(`${month}-02T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })}<ArrowRight size={13} aria-hidden="true" /></Link></div>
+      <ol className="biggest-list">{bigPurchases.map(t => <li key={t.id}><span><strong>{displayMerchantName(t.merchant, t.category)}</strong><small>{categoryLabels[t.category]} · {new Date(`${t.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</small></span><span>{exactMoney(-t.amount, t.currency)}</span></li>)}</ol>
     </section>}
 
     <section className="report-section"><h2>Your commitments</h2>

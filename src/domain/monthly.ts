@@ -1,6 +1,6 @@
 // Monthly check-in: one month compared with your usual, commitments, and confirmed savings.
 // Pure and browser-safe; all money in integer cents.
-import { addMonths, monthsBetween, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction, isIncome } from './engine';
+import { addMonths, fixedCategories, monthsBetween, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction, isIncome } from './engine';
 
 import { incompleteMonths } from './coverage';
 
@@ -187,4 +187,38 @@ export function goalWhatIf(goal: Goal, checkIns: { month: string; saved: number 
   if (base.remaining === 0 || pace <= 0) return { projected: null, monthsSooner: null };
   const projected = addMonths(month, Math.ceil(base.remaining / pace)).slice(0, 7);
   return { projected, monthsSooner: base.projected ? monthsBetween(projected, base.projected) - 1 : null };
+}
+
+const nextMonthOf = (month: string) => { const [y, m] = month.split('-').map(Number) as [number, number]; return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; };
+
+export type NextStep = { kind: 'check-in'; month: string } | { kind: 'upload'; month: string } | { kind: 'up-to-date'; month: string; from: string };
+
+/** The one thing to do next: check in on the latest finished month, add the next statement once that month has ended, or nothing yet. */
+export function nextStep(months: string[], checkedIn: string[], today: Date): NextStep | null {
+  if (!months.length) return null;
+  const current = today.toISOString().slice(0, 7);
+  const done = new Set(checkedIn.map(m => m.slice(0, 7)));
+  const latestFinished = months.filter(m => m < current).at(-1);
+  if (latestFinished && !done.has(latestFinished)) return { kind: 'check-in', month: latestFinished };
+  const next = nextMonthOf(months.at(-1)!);
+  if (next < current) return { kind: 'upload', month: next };
+  return { kind: 'up-to-date', month: current, from: `${nextMonthOf(current)}-01` };
+}
+
+/** Each confirmed check-in, oldest first, with the running total toward the goal (starting from what was already saved). */
+export function goalHistory(goal: Goal, checkIns: { month: string; saved: number }[]) {
+  let total = goal.startingSavings;
+  return [...checkIns].map(c => ({ month: c.month.slice(0, 7), saved: c.saved })).sort((a, b) => a.month.localeCompare(b.month)).map(c => {
+    total += c.saved;
+    const percent = goal.amount > 0 ? Math.min(100, Math.max(0, Math.round(total / goal.amount * 100))) : 0;
+    return { ...c, total, percent };
+  });
+}
+
+/** The month's largest purchases, biggest first; optionally without fixed bills such as rent. */
+export function biggestPurchases(transactions: Transaction[], currency: Currency, month: string, count = 5, options: { skipFixed?: boolean } = {}) {
+  return spendingRows(inCurrency(transactions, currency))
+    .filter(t => monthOf(t) === month && !(options.skipFixed && fixedCategories.includes(t.category)))
+    .sort((a, b) => a.amount - b.amount || b.date.localeCompare(a.date))
+    .slice(0, count);
 }
