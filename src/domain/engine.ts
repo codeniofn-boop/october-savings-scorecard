@@ -18,6 +18,7 @@ export const money = (cents: number, currency: Currency = 'USD') => new Intl.Num
 /** A single purchase, shown to the cent ($4.25); totals and averages use money() in whole dollars. */
 export const exactMoney = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
 import { maskSensitive } from './mask';
+import { reportCoverage, type ReportCoverage } from './coverage';
 import { cleanMerchant, displayMerchantName, personToPerson } from './merchant';
 export { maskSensitive };
 export const normalizeMerchant = cleanMerchant;
@@ -94,16 +95,20 @@ export function recurringCharges(transactions: Transaction[]) {
     return [{ merchant, name: displayMerchant(last), category: last.category, amount: Math.abs(last.amount), increase: Math.max(0, Math.abs(last.amount) - Math.abs(first.amount)), duplicate, months: uniqueMonths.size }];
   });
 }
-export function buildReport(transactions: Transaction[], goal: Goal) {
+/** Monthly figures are averaged over the months in `basis` (complete statement months); totals always keep every transaction. */
+export function buildReport(transactions: Transaction[], goal: Goal, basis?: ReportCoverage) {
   const currency = goal.currency ?? 'USD';
   const currencyRows = transactions.filter(t => (t.currency ?? 'USD') === currency);
   const active = currencyRows.filter(t => !t.excluded); const monthKeys = [...new Set(currencyRows.map(t => t.date.slice(0,7)))].sort();
-  const last = monthKeys.at(-1) ?? '2026-09'; const first = addMonths(last, -2).slice(0,7); const months = 3;
-  const incomeTotal = active.filter(t => t.amount > 0).reduce((s,t) => s+t.amount,0);
-  const spendTotal = active.filter(t => t.amount < 0).reduce((s,t) => s-t.amount,0);
+  const last = monthKeys.at(-1) ?? '2026-09'; const first = addMonths(last, -2).slice(0,7);
+  const coverage = basis ?? reportCoverage(currencyRows, currency, [0,1,2].map(i => addMonths(first,i).slice(0,7)));
+  // One divisor for every monthly figure: the number of months the averages are taken over.
+  const months = Math.max(1, coverage.basisMonths.length); const averaged = active.filter(t => coverage.basisMonths.includes(t.date.slice(0,7)));
+  const incomeTotal = averaged.filter(t => t.amount > 0).reduce((s,t) => s+t.amount,0);
+  const spendTotal = averaged.filter(t => t.amount < 0).reduce((s,t) => s-t.amount,0);
   const income = goal.income ?? Math.round(incomeTotal/months); const spending = Math.round(spendTotal/months); const leftover = income-spending;
-  const byCategory = categories.filter(c => c !== 'income').map(category => { const rows = active.filter(t => t.category === category && t.amount < 0); return { category, name: categoryLabels[category], total: rows.reduce((s,t) => s-t.amount,0), monthly: Math.round(rows.reduce((s,t) => s-t.amount,0)/months), count: rows.length, monthlyCount: Math.round(rows.length/months), fixed: fixedCategories.includes(category) }; }).sort((a,b) => b.total-a.total);
-  const monthly = Array.from({ length: months }, (_,i) => { const month = addMonths(first,i).slice(0,7); const rows = active.filter(t => t.date.startsWith(month)); const earned = goal.income ?? rows.filter(t => t.amount>0).reduce((s,t) => s+t.amount,0); const spent = rows.filter(t => t.amount<0).reduce((s,t) => s-t.amount,0); return { month, name: new Date(month+'-02').toLocaleDateString('en-US',{ month: 'short', timeZone: 'UTC' }), income: earned, spending: spent, saved: earned-spent }; });
+  const byCategory = categories.filter(c => c !== 'income').map(category => { const rows = active.filter(t => t.category === category && t.amount < 0); const basisRows = averaged.filter(t => t.category === category && t.amount < 0); return { category, name: categoryLabels[category], total: rows.reduce((s,t) => s-t.amount,0), monthly: Math.round(basisRows.reduce((s,t) => s-t.amount,0)/months), count: rows.length, monthlyCount: Math.round(basisRows.length/months), fixed: fixedCategories.includes(category) }; }).sort((a,b) => b.total-a.total);
+  const monthly = Array.from({ length: 3 }, (_,i) => { const month = addMonths(first,i).slice(0,7); const rows = active.filter(t => t.date.startsWith(month)); const earned = goal.income ?? rows.filter(t => t.amount>0).reduce((s,t) => s+t.amount,0); const spent = rows.filter(t => t.amount<0).reduce((s,t) => s-t.amount,0); return { month, name: new Date(month+'-02').toLocaleDateString('en-US',{ month: 'short', timeZone: 'UTC' }), income: earned, spending: spent, saved: earned-spent }; });
   const monthsRemaining = Math.max(1, monthsBetween(last,goal.date)-1); const required = Math.ceil(Math.max(0,goal.amount-goal.startingSavings)/monthsRemaining); const gap = Math.max(0,required-leftover);
   const recurring = recurringCharges(active);
   const changes: Change[] = [];
@@ -112,11 +117,11 @@ export function buildReport(transactions: Transaction[], goal: Goal) {
   const fees = byCategory.find(s=>s.category==='fees'); if(fees && fees.monthly>0) changes.push({ id:'fees',category:'fees',title:'Make bank fees a thing of the past',description:`Review payment dates to bring fees from ${money(fees.monthly)} to $0 a month.`,baseline:fees.monthly,target:0,savings:fees.monthly,difficulty:'Easy',metric:'spend' });
   changes.sort((a,b)=> (b.savings/(b.difficulty==='Easy'?1:1.5))-(a.savings/(a.difficulty==='Easy'?1:1.5)));
   const plan = changes.slice(0,5); const planSavings = plan.reduce((s,c)=>s+c.savings,0); const projected = leftover+planSavings>0 ? addMonths(last, Math.ceil(Math.max(0,goal.amount-goal.startingSavings)/(leftover+planSavings))) : null;
-  const small = active.filter(t=>t.amount<0 && t.amount>-1500); const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((name,i)=>({name,total:Math.round(active.filter(t=>t.amount<0 && new Date(t.date+'T00:00:00Z').getUTCDay()===i).reduce((s,t)=>s-t.amount,0)/months)}));
+  const small = averaged.filter(t=>t.amount<0 && t.amount>-1500); const weekday = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((name,i)=>({name,total:Math.round(averaged.filter(t=>t.amount<0 && new Date(t.date+'T00:00:00Z').getUTCDay()===i).reduce((s,t)=>s-t.amount,0)/months)}));
   const merchantMap = new Map<string, {name:string;total:number;count:number}>(); active.filter(t=>t.amount<0).forEach(t=>{ const prev=merchantMap.get(t.merchant); merchantMap.set(t.merchant,{name:displayMerchant(t),total:(prev?.total??0)-t.amount,count:(prev?.count??0)+1}); });
-  const paydayDates = active.filter(t=>t.amount>0).map(t=>Date.parse(t.date)); const afterPayday = active.filter(t=>t.amount<0 && paydayDates.some(d=>Date.parse(t.date)>=d && Date.parse(t.date)-d<5*86400000)).reduce((s,t)=>s-t.amount,0);
+  const paydayDates = averaged.filter(t=>t.amount>0).map(t=>Date.parse(t.date)); const afterPayday = averaged.filter(t=>t.amount<0 && paydayDates.some(d=>Date.parse(t.date)>=d && Date.parse(t.date)-d<5*86400000)).reduce((s,t)=>s-t.amount,0);
   const categoryChanges = byCategory.map(c => { const prevMonth=monthly.at(-2)?.month; const recent=active.filter(t=>t.category===c.category && t.amount<0 && t.date.startsWith(last)).reduce((s,t)=>s-t.amount,0); const previous=prevMonth?active.filter(t=>t.category===c.category && t.amount<0 && t.date.startsWith(prevMonth)).reduce((s,t)=>s-t.amount,0):0; return {...c,recent,previous,change:recent-previous}; });
-  return { months, first,last,income,spending,leftover,byCategory,monthly,required,gap,recurring,plan,planSavings,projected,fixed:byCategory.filter(c=>c.fixed).reduce((s,c)=>s+c.monthly,0), flexible:byCategory.filter(c=>!c.fixed).reduce((s,c)=>s+c.monthly,0),smallMonthly:Math.round(small.reduce((s,t)=>s-t.amount,0)/months),smallCount:Math.round(small.length/months),weekday,topMerchants:[...merchantMap.values()].sort((a,b)=>b.total-a.total).slice(0,5),frequentMerchants:[...merchantMap.values()].sort((a,b)=>b.count-a.count).slice(0,5),afterPayday:Math.round(afterPayday/months),categoryChanges,fees:fees?.monthly??0 };
+  return { months, coverage, first,last,income,spending,leftover,byCategory,monthly,required,gap,recurring,plan,planSavings,projected,fixed:byCategory.filter(c=>c.fixed).reduce((s,c)=>s+c.monthly,0), flexible:byCategory.filter(c=>!c.fixed).reduce((s,c)=>s+c.monthly,0),smallMonthly:Math.round(small.reduce((s,t)=>s-t.amount,0)/months),smallCount:Math.round(small.length/months),weekday,topMerchants:[...merchantMap.values()].sort((a,b)=>b.total-a.total).slice(0,5),frequentMerchants:[...merchantMap.values()].sort((a,b)=>b.count-a.count).slice(0,5),afterPayday:Math.round(afterPayday/months),categoryChanges,fees:fees?.monthly??0 };
 }
 /** Scorecards with the same key show the same numbers, so saving one again would change nothing. */
 export function scorecardKey(month: string, s: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: { id: string; actual: number; status: string }[] }) {

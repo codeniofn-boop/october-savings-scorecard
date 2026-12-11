@@ -2,6 +2,8 @@
 // Pure and browser-safe; all money in integer cents.
 import { addMonths, monthsBetween, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction } from './engine';
 
+import { incompleteMonths } from './coverage';
+
 const monthOf = (t: Pick<Transaction, 'date'>) => t.date.slice(0, 7);
 const inCurrency = (rows: Transaction[], currency: Currency) => rows.filter(t => (t.currency ?? 'USD') === currency);
 const spendingRows = (rows: Transaction[]) => rows.filter(t => !t.excluded && t.amount < 0 && t.category !== 'income');
@@ -11,17 +13,8 @@ export function statementMonths(transactions: Transaction[], currency: Currency)
   return [...new Set(inCurrency(transactions, currency).filter(t => !t.excluded).map(monthOf))].sort();
 }
 
-/** A statement usually covers whole months; the first month can start late and the latest can stop early. */
-function partialMonths(transactions: Transaction[], currency: Currency): Set<string> {
-  const rows = inCurrency(transactions, currency);
-  const months = statementMonths(transactions, currency);
-  const partial = new Set<string>();
-  const first = months[0], last = months.at(-1);
-  const days = (month: string) => rows.filter(t => monthOf(t) === month).map(t => Number(t.date.slice(8, 10)));
-  if (first && Math.min(...days(first)) > 10) partial.add(first);
-  if (last && Math.max(...days(last)) < 20) partial.add(last);
-  return partial;
-}
+/** Months whose statements do not cover the whole month, by the same rule the Spending report uses (see coverage.ts). */
+const partialMonths = (transactions: Transaction[], currency: Currency): Set<string> => incompleteMonths(transactions, currency);
 
 export interface CategoryChange { category: Category; thisMonth: number; usual: number | null; change: number | null }
 export interface MonthComparison {

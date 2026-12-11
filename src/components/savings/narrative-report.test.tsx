@@ -8,13 +8,26 @@ const { read,write }=vi.hoisted(()=>({read:vi.fn(),write:vi.fn()}));
 vi.mock('@/lib/narrative.functions',()=>({loadNarrativeFn:read,writeNarrativeFn:write}));
 vi.mock('./auth',()=>({useAuth:()=>({user:{id:'owner-test'}})}));
 vi.mock('@tanstack/react-start',async original=>({...await original<typeof import('@tanstack/react-start')>(),useServerFn:(fn:unknown)=>fn}));
-const report=buildQuarterlyReport([{id:'real',date:'2026-03-01',merchant:'loblaws',description:'NEVER SEND DESCRIPTION',amount:-60000,currency:'CAD',category:'groceries',sample:false,excluded:false}],{name:'Goal',amount:100000,date:'2027-01-01',income:null,startingSavings:0,currency:'CAD'});
+const goal={name:'Goal',amount:100000,date:'2027-01-01',income:null,startingSavings:0,currency:'CAD'} as const;
+const purchase=(id:string,date:string,amount:number)=>({id,date,merchant:'loblaws',description:'NEVER SEND DESCRIPTION',amount,currency:'CAD' as const,category:'groceries' as const,sample:false,excluded:false});
+// One complete month (purchases on the 1st, 12th and 24th), still $600 of groceries in total.
+const report=buildQuarterlyReport([purchase('real','2026-03-01',-20000),purchase('real2','2026-03-12',-20000),purchase('real3','2026-03-24',-20000)],goal);
+// A single purchase is not a complete month, so its monthly figures are not reliable.
+const thinReport=buildQuarterlyReport([purchase('thin','2026-03-01',-60000)],goal);
 function mount() {
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   return render(<QueryClientProvider client={client}><NarrativeReport report={report} city="Toronto" places={[]}/></QueryClientProvider>);
 }
 describe('Opt-in quarterly writing',()=>{
   beforeEach(()=>{read.mockReset();write.mockReset();read.mockResolvedValue(null);});
+  it('keeps AI writing switched off until the statements cover a full month',async()=>{
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={client}><NarrativeReport report={thinReport} city={null} places={[]}/></QueryClientProvider>);
+    await waitFor(()=>expect(read).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button',{name:'Write my savings report'})).toBeDisabled();
+    expect(screen.getByText(/AI writing is switched off until your statements cover a full calendar month/)).toBeInTheDocument();
+    expect(write).not.toHaveBeenCalled();
+  });
   it('sends nothing to AI on opening, previewing or cancelling the report',async()=>{
     mount();
     await waitFor(()=>expect(read).toHaveBeenCalledTimes(1));

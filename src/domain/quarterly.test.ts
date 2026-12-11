@@ -63,7 +63,9 @@ describe('Rolling currency-specific quarters', () => {
     expect(availableCurrencies(rows)).toEqual(['CAD', 'USD']);
     expect(cad.merchantGroups.every(group => group.currency === 'CAD')).toBe(true);
     expect(cad.merchantGroups.some(group => group.merchant === 'us cafe')).toBe(false);
-    expect(usd.spending).toBe(3333);
+    // One USD purchase in one month is not divided by three. No month is complete, so the figure is flagged.
+    expect(usd.spending).toBe(9999);
+    expect(usd.coverage.reliable).toBe(false);
     expect(usd.categoryGroups[0]?.total).toBe(9999);
     expect(usd.quarterSpending).toBe(9999);
     expect(usd.merchantGroups.map(group => group.merchant)).toEqual(['us cafe']);

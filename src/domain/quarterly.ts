@@ -1,5 +1,6 @@
 import { displayMerchantName, mergeTruncatedMerchants, personalTransfer } from './merchant';
 import { afterPaydaySpending } from './payday';
+import { reportCoverage, reportEndMonth } from './coverage';
 import {
   addMonths,
   buildReport,
@@ -175,8 +176,8 @@ export function availableCurrencies(transactions: Transaction[]): Currency[] {
 
 export const merchantTableLabel = (currency: Currency) => currency === 'USD' ? 'US merchant table' as const : 'Canadian merchant table' as const;
 export function quarterForTransactions(transactions: Transaction[], currency: Currency, endMonth?: string): Quarter {
-  const months = transactions.filter(t => (t.currency ?? 'USD') === currency && !t.excluded).map(t => t.date.slice(0, 7)).sort();
-  const last = endMonth ?? months.at(-1) ?? '2026-09';
+  // Ends at the newest statement month, or at the latest complete month when the newest is only partly covered.
+  const last = endMonth ?? reportEndMonth(transactions, currency) ?? '2026-09';
   const first = addMonths(last, -2).slice(0, 7);
   return { currency, first, last, months: [0, 1, 2].map(offset => addMonths(first, offset).slice(0, 7)) };
 }
@@ -197,7 +198,9 @@ function spendingRows(transactions: Transaction[], quarter: Quarter) {
 }
 
 const merchantLabel = (t: Transaction) => t.merchant ? displayMerchantName(t.merchant, t.category) : t.description;
-function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant' | 'category'): SpendingGroup[] {
+/** Totals and trips keep every transaction in the quarter; monthly averages use only `basisMonths` (the complete statement months). */
+function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant' | 'category', basisMonths: string[]): SpendingGroup[] {
+  const divisor = Math.max(1, basisMonths.length);
   const groups = new Map<string, Transaction[]>();
   for (const transaction of rows) {
     const key = kind === 'merchant' ? `${transaction.merchant}|${transaction.category}` : transaction.category;
@@ -207,7 +210,8 @@ function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant'
     const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     const latest = sorted.at(-1)!;
     const total = sorted.reduce((sum, t) => sum - t.amount, 0);
-    const monthlyAverage = Math.round(total / 3);
+    const basisRows = sorted.filter(t => basisMonths.includes(t.date.slice(0, 7)));
+    const monthlyAverage = Math.round(basisRows.reduce((sum, t) => sum - t.amount, 0) / divisor);
     return {
       key,
       kind,
@@ -220,7 +224,7 @@ function summarizeGroups(rows: Transaction[], quarter: Quarter, kind: 'merchant'
       yearlyPace: monthlyAverage * 12,
       trips: sorted.length,
       averagePerTrip: Math.round(total / sorted.length),
-      monthlyTrips: sorted.length / 3,
+      monthlyTrips: basisRows.length / divisor,
       monthlyTotals: quarter.months.map(month => sorted.filter(t => t.date.startsWith(month)).reduce((sum, t) => sum - t.amount, 0)),
       transactions: sorted,
     };
@@ -257,7 +261,7 @@ function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { sugg
   if (group.transactions.length && group.transactions.every(t => t.merchant === personalTransfer)) return { suggestions: [], evaluations: strategies.map(strategy => ({ strategy, suggestionId: null, reason: 'Payments to people, such as rent or splitting a bill, are counted in your spending but never suggested as a cut.' })) };
   const suggestions: QuarterSuggestion[] = [];
   const add = (strategy: Strategy, suggestion: QuarterSuggestion) => suggestions.push({ ...suggestion, strategy });
-  const monthlyTrips = Math.round(group.trips / 3);
+  const monthlyTrips = Math.round(group.monthlyTrips);
   const oneFewerTrip = monthlyTrips > 0 ? group.averagePerTrip : 0;
   const recurringMonths = group.transactions.filter(t => t.category === 'subscriptions').reduce((set, t) => set.add(t.date.slice(0, 7)), new Set<string>()).size;
   const benchmark = benchmarkFor(group);
@@ -358,8 +362,25 @@ function finding(id: string, type: SpendingFinding['type'], title: string, descr
   return { id, type, title, description, monthlyCost, yearlyCost: monthlyCost * 12, ...extra };
 }
 
-function buildFindings(rows: Transaction[], groups: SpendingGroup[], quarter: Quarter): SpendingFinding[] {
+/** After-payday spending over the averaged months only, one unbroken run of months at a time so skipped months add no empty days. */
+function paydayOverMonths(rows: Transaction[], months: string[]) {
+  const runs: string[][] = [];
+  for (const month of [...months].sort()) {
+    const run = runs.at(-1);
+    if (run && addMonths(run.at(-1)!, 1).slice(0, 7) === month) run.push(month); else runs.push([month]);
+  }
+  let windowSpending = 0, excess = 0, found = false;
+  for (const run of runs) {
+    const result = afterPaydaySpending(rows.filter(t => run.includes(t.date.slice(0, 7))), run[0]!, run.at(-1)!);
+    if (!result) continue;
+    found = true; windowSpending += result.windowSpending; excess += result.excess;
+  }
+  return found ? { windowSpending, excess } : null;
+}
+
+function buildFindings(rows: Transaction[], groups: SpendingGroup[], quarter: Quarter, basisMonths: string[]): SpendingFinding[] {
   const findings: SpendingFinding[] = [];
+  const divisor = Math.max(1, basisMonths.length);
   for (const group of groups) {
     const sorted = group.transactions;
     const months = new Set(sorted.map(t => t.date.slice(0, 7)));
@@ -386,13 +407,13 @@ function buildFindings(rows: Transaction[], groups: SpendingGroup[], quarter: Qu
     }
     const small = sorted.filter(t => -t.amount < 1500);
     if (small.length >= 6) {
-      const monthlyCost = Math.round(small.reduce((sum, t) => sum - t.amount, 0) / 3);
+      const monthlyCost = Math.round(small.filter(t => basisMonths.includes(t.date.slice(0, 7))).reduce((sum, t) => sum - t.amount, 0) / divisor);
       findings.push(finding(`small:${group.key}`, 'frequent-small-purchases', `${small.length} small purchases at ${group.name}`, `Purchases under ${money(1500, quarter.currency)} average ${money(monthlyCost, quarter.currency)} a month. This is the cost of the pattern, not a required cut.`, monthlyCost, { merchant: group.merchant, category: group.category }));
     }
   }
 
-  const payday = afterPaydaySpending(rows, quarter.first, quarter.last);
-  if (payday && payday.excess > 0) findings.push(finding('after-payday-spike', 'after-payday-spike', 'Spending rises after payday', `${money(payday.windowSpending, quarter.currency)} was spent in the first five days after deposits. The monthly cost shown is the amount above an even daily pace.`, Math.round(payday.excess / 3)));
+  const payday = paydayOverMonths(rows, basisMonths);
+  if (payday && payday.excess > 0) findings.push(finding('after-payday-spike', 'after-payday-spike', 'Spending rises after payday', `${money(payday.windowSpending, quarter.currency)} was spent in the first five days after deposits. The monthly cost shown is the amount above an even daily pace.`, Math.round(payday.excess / divisor)));
   return findings.sort((a, b) => b.monthlyCost - a.monthlyCost || a.id.localeCompare(b.id));
 }
 
@@ -419,20 +440,24 @@ export function buildQuarterlyReport(statementRows: Transaction[], goal: Goal, r
   const currentRows = allTransactions.filter(t => inQuarter(t, quarter));
   const rows = spendingRows(allTransactions, quarter);
   const previousRows = spendingRows(allTransactions, prior);
-  const merchantBase = summarizeGroups(rows, quarter, 'merchant');
-  const categoryGroups = summarizeGroups(rows, quarter, 'category');
+  // One coverage rule for every monthly figure in the report: income, spending, categories, stores and findings.
+  const coverage = reportCoverage(allTransactions, currency, quarter.months);
+  const basisMonths = coverage.basisMonths;
+  const priorBasis = reportCoverage(allTransactions, currency, prior.months).basisMonths;
+  const merchantBase = summarizeGroups(rows, quarter, 'merchant', basisMonths);
+  const categoryGroups = summarizeGroups(rows, quarter, 'category', basisMonths);
   const merchantGroups: MerchantQuarterGroup[] = merchantBase.map(group => {
     const evaluated = evaluateGroup(group, merchantBase);
     return { ...group, kind: 'merchant', evaluations: evaluated.evaluations, options: evaluated.suggestions };
   });
   const ranked = rankSuggestions(applySuggestionReviews(merchantGroups, reviews));
   const dismissedSuggestions = merchantGroups.flatMap(group => group.options).filter(suggestion => reviews.some(review => review.suggestionId === suggestion.id && review.dismissed));
-  const legacy = buildReport(currentRows, { ...goal, currency });
+  const legacy = buildReport(currentRows, { ...goal, currency }, coverage);
   const plan = ranked.slice(0, 5);
   const planSavings = plan.reduce((sum, suggestion) => sum + suggestion.savings, 0);
   const projected = legacy.leftover + planSavings > 0 ? addMonths(quarter.last, Math.ceil(Math.max(0, goal.amount - goal.startingSavings) / (legacy.leftover + planSavings))) : null;
-  const previousMerchants = summarizeGroups(previousRows, prior, 'merchant');
-  const previousCategories = summarizeGroups(previousRows, prior, 'category');
+  const previousMerchants = summarizeGroups(previousRows, prior, 'merchant', priorBasis);
+  const previousCategories = summarizeGroups(previousRows, prior, 'category', priorBasis);
   const quarterSpending = rows.reduce((sum, t) => sum - t.amount, 0);
   const previousSpending = previousRows.reduce((sum, t) => sum - t.amount, 0);
   const comparison: QuarterComparison = {
@@ -468,7 +493,7 @@ export function buildQuarterlyReport(statementRows: Transaction[], goal: Goal, r
     categoryGroups,
     suggestions: ranked,
     dismissedSuggestions,
-    findings: buildFindings(currentRows, merchantBase, quarter),
+    findings: buildFindings(currentRows, merchantBase, quarter, basisMonths),
     categoryCoverage,
     coverageTotal,
     quarterSpending,
