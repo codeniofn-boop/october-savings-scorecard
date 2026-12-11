@@ -27,7 +27,7 @@ export function PrivacyPage() {
       <ul>
         <li>Your email address and a securely hashed password.</li>
         <li>Transactions you add: date, amount, currency, category, a cleaned-up store name and the description line from your statement. Card and account numbers are removed before saving.</li>
-        <li>Your savings goal, category corrections, the changes you commit to, monthly scorecards and suggestions you dismiss.</li>
+        <li>Your savings goal, category corrections, the changes you commit to, monthly check-ins (including the amount you say you put aside) and suggestions you dismiss.</li>
         <li>Your latest written savings report.</li>
         <li>Your money profile, only if you save it: your home area, habit summaries, the optional answers you gave (postal code kept to its first three characters) and, only if you tick it, a location rounded to about 1 km.</li>
       </ul>

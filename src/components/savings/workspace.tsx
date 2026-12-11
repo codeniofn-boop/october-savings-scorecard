@@ -222,13 +222,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   const saveScorecard = useCallback(async (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => {
-    if (!user) return;
+    if (!user) return false;
     try {
       const sample = scorecardIsSample(transactions, currency, month, commitments);
       await saveScore({ data: { month, goal, ...score, sample } });
       setScorecards(previous => [{ month, ...score, sample, currency }, ...previous.filter(item => item.month !== month || item.currency !== currency)]);
+      return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'The scorecard could not be saved.');
+      toast.error(error instanceof Error ? error.message : 'Your check-in could not be saved. Please try again in a minute.');
+      return false;
     }
   }, [goal, saveScore, user, transactions, currency, commitments]);
 
@@ -292,10 +294,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   const activeMonths = transactions.filter(t => t.currency === currency).map(t => t.date.slice(0, 7)).sort();
-  const scorecardMonth = activeMonths.at(-1) ?? '';
   const activeCommitments = commitments.filter(c => (c.currency ?? 'USD') === currency);
   const firstCommitmentMonth = activeCommitments.map(c => c.startedMonth).sort()[0];
-  const hasScorecardMonth = Boolean(scorecardMonth && (firstCommitmentMonth ? scorecardMonth >= firstCommitmentMonth : transactions.some(t => t.currency === currency && t.sample && t.date.startsWith('2026-10'))));
 
   return <Context.Provider value={{
     transactions,
@@ -309,8 +309,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     saving,
     isAuthenticated: Boolean(user),
     hasFourth: transactions.some(t => t.currency === currency && t.sample && t.date.startsWith('2026-10')),
-    scorecardMonth,
-    hasScorecardMonth,
     updateGoal,
     loadSamples,
     clearSamples,

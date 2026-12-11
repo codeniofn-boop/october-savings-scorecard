@@ -16,8 +16,6 @@ export interface Workspace {
   saving: boolean;
   isAuthenticated: boolean;
   hasFourth: boolean;
-  scorecardMonth: string;
-  hasScorecardMonth: boolean;
   updateGoal: (goal: Goal) => Promise<boolean>;
   loadSamples: (fourth?: boolean) => Promise<void>;
   clearSamples: () => Promise<void>;
@@ -25,7 +23,7 @@ export interface Workspace {
   correctCategory: (merchant: string, category: Category) => Promise<void>;
   reviewSuggestion: (quarterStart: string, review: SuggestionReview) => Promise<void>;
   toggleCommitment: (commitment: Commitment) => Promise<void>;
-  saveScorecard: (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => Promise<void>;
+  saveScorecard: (month: string, score: { saved: number; cumulative: number; projected: string | null; adjustment: string; results: ScorecardResult[] }) => Promise<boolean>;
   clearAll: () => Promise<void>;
   profile: MoneyProfile | null;
   saveProfile: (profile: MoneyProfile) => Promise<boolean>;

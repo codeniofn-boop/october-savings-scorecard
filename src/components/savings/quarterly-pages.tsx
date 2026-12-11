@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronDown, Info, Pencil, Plus, RotateCcw, Target, X } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, ChevronDown, Info, Pencil, Plus, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { categoryLabels, money, scoreCommitments, scorecardKey } from '@/domain/engine';
+import { categoryLabels, money } from '@/domain/engine';
 import { strategyLabels, suggestionRangeText, suggestionToCommitment, type QuarterSuggestion, type SpendingFinding } from '@/domain/quarterly';
 import { nextCommitmentMonth, useReport, useWorkspace } from './workspace';
 import { EmptyState, PageHeader } from './shell';
@@ -120,7 +120,7 @@ export function QuarterlyCommitmentsPage() {
   const r = useReport();
   const active = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency);
   if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="LESS PRESSURE. MORE FOLLOW-THROUGH." title="Small promises to yourself." description="Choose up to three quarterly suggestions." /><EmptyState /></>;
-  return <><PageHeader eyebrow={`${w.currency} · ${quarterName(r.quarter.first, r.quarter.last)}`} title="Turn a suggestion into a target." description="Pick up to three changes. Your next monthly scorecard measures the same merchant and currency." />
+  return <><PageHeader eyebrow={`${w.currency} · ${quarterName(r.quarter.first, r.quarter.last)}`} title="Turn a suggestion into a target." description="Pick up to three changes. Your next monthly check-in measures the same merchant and currency." />
     <div className="commitment-summary"><span><CheckCircle2 size={20} /><strong>{active.length} of 3</strong> commitments chosen</span><span><strong>{money(active.reduce((sum, c) => sum + c.savings, 0), w.currency)}</strong> potential monthly savings</span></div>
     <div className="commitment-grid">{r.suggestions.map(suggestion => {
       const selected = active.some(c => c.id === suggestion.id);
@@ -130,26 +130,3 @@ export function QuarterlyCommitmentsPage() {
   </>;
 }
 
-export function QuarterlyScorecardPage() {
-  const w = useWorkspace();
-  const r = useReport();
-  const month = w.scorecardMonth || nextCommitmentMonth(r.quarter.last);
-  const score = useMemo(() => scoreCommitments(w.transactions, w.commitments, w.goal, month), [w.transactions, w.commitments, w.goal, month]);
-  // Save only when the numbers differ from what's already saved, not on every visit or recalculation.
-  const savedKey = useMemo(() => { const saved = w.scorecards.find(s => s.month === month && s.currency === w.currency); return saved ? scorecardKey(saved.month, saved) : null; }, [w.scorecards, month, w.currency]);
-  const pendingKey = useRef<string | null>(null);
-  useEffect(() => {
-    if (!w.isAuthenticated || !w.hasScorecardMonth) return;
-    const key = scorecardKey(month, score);
-    if (key === savedKey || key === pendingKey.current) return;
-    pendingKey.current = key;
-    void w.saveScorecard(month, score);
-  }, [w.isAuthenticated, w.hasScorecardMonth, w.saveScorecard, score, month, savedKey]);
-  return <><PageHeader eyebrow="PROGRESS, NOT PERFECTION" title="Look how far you’ve come." description={`${monthName(month)} · ${w.currency} commitments scored from your own transactions.`} />
-    {!w.hasScorecardMonth ? <div className="scorecard-start"><span className="large-goal-icon"><Target size={36} /></span><h2>Your next month is a fresh opportunity.</h2><p>Add a statement for {monthName(nextCommitmentMonth(r.quarter.last))} after choosing commitments to see what actually happened.</p>{w.currency === 'USD' && <Button disabled={!w.ready || w.saving} onClick={() => void w.loadSamples(true)}>Load fourth sample month<ArrowRight /></Button>}<Button variant="link" asChild><Link to="/upload">Or upload your own statement</Link></Button></div> : <>
-      <div className="summary-grid"><div className="summary-card"><div className="summary-label">Saved this month</div><strong>{money(score.saved, w.currency)}</strong><p>Income minus included spending</p></div><div className="summary-card saving-summary"><div className="summary-label">Total saved since starting</div><strong>{money(score.cumulative, w.currency)}</strong><p>Includes your starting savings</p></div><div className="summary-card"><div className="summary-label">Updated goal date</div><strong className="date-stat">{score.projected ? monthName(score.projected.slice(0, 7)) : 'Not yet projected'}</strong><p>At this month’s savings pace</p></div></div>
-      <section className="report-section"><h2>How your commitments went</h2><p>Each result is scoped to its merchant, category, and {w.currency} transactions.</p>{!score.results.length ? <div className="info-banner"><Info size={18} />Choose at least one commitment to see its actual numbers here.<Button variant="link" asChild><Link to="/commitments">Choose commitments<ArrowRight /></Link></Button></div> : score.results.map(c => <div className="score-result" key={c.id}><span className={`score-status ${c.status === 'met' ? 'met' : 'partial'}`}>{c.status === 'met' ? <CheckCircle2 size={23} /> : <Target size={23} />}</span><div><h3>{c.title}</h3><p>Target: {c.metric === 'count' ? `${c.target} purchases` : money(c.target, w.currency)} · Actual: {c.metric === 'count' ? `${c.actual} purchases` : money(c.actual, w.currency)}</p></div><span className={c.status === 'met' ? 'success-badge' : 'warning-badge'}>{c.status === 'met' ? 'Met' : c.status === 'partly met' ? 'Partly met' : 'Room to adjust'}</span></div>)}</section>
-      <div className="report-narrative"><Target size={26} /><div><h3>One thought for next month</h3><p>{score.adjustment}</p></div></div>{w.isAuthenticated && <p className="subtle-note"><CheckCircle2 size={14} />This scorecard is saved privately to your account.</p>}<div className="flex flex-wrap gap-3 mt-6"><Button asChild><Link to="/commitments">Review my commitments<ArrowRight /></Link></Button><Button variant="outline" asChild><Link to="/report">See updated report<ArrowUpRight /></Link></Button></div>
-    </>}
-  </>;
-}

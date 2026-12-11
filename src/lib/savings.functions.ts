@@ -349,7 +349,7 @@ export const saveScorecardFn = createServerFn({ method: 'POST' })
       adjustment: data.adjustment,
       is_sample: data.sample ?? false,
     }, { onConflict: 'user_id,goal_id,month' });
-    if (error) throw new Error('The monthly scorecard could not be saved.');
+    if (error) throw new Error('Your check-in could not be saved. Please try again in a minute.');
     return { ok: true };
   });
 

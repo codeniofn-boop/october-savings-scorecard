@@ -12,7 +12,7 @@ const navigation = [
   { to: '/report', label: 'Spending report', icon: BarChart3 },
   { to: '/goal', label: 'Savings goal', icon: Target },
   { to: '/commitments', label: 'My commitments', icon: ClipboardCheck },
-  { to: '/scorecard', label: 'Monthly scorecard', icon: ChartNoAxesCombined },
+  { to: '/scorecard', label: 'Monthly check-in', icon: ChartNoAxesCombined },
   { to: '/profile', label: 'Your money profile', icon: UserRound },
 ] as const;
 
