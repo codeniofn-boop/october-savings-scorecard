@@ -135,3 +135,12 @@
   .checkin-history button{color:#000;text-decoration:none;}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 }
+
+/* Savings challenges on the check-in */
+.challenge-list{display:grid;gap:10px;margin-top:12px;}
+.challenge-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);}
+.challenge-card.selected{border-color:var(--primary);background:color-mix(in oklab, var(--primary) 7%, var(--card));}
+.challenge-card h3{font-size:15px;font-weight:600;margin:0 0 3px;}
+.challenge-card p{margin:0;font-size:13px;color:var(--muted-foreground);}
+.challenge-card button{flex-shrink:0;}
+@media (max-width:560px){.challenge-card{flex-direction:column;align-items:stretch;}}

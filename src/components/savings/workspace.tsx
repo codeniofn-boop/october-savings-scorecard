@@ -202,8 +202,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   async function toggleCommitment(commitment: Commitment) {
     if (!ready) return;
     const selected = commitments.some(item => item.id === commitment.id && (item.currency ?? 'USD') === (commitment.currency ?? currency));
-    const currencyCommitments = commitments.filter(item => (item.currency ?? 'USD') === currency);
-    if (!selected && currencyCommitments.length >= 3) {
+    // Challenges are one-month extras: they don't count toward the three commitments.
+    const currencyCommitments = commitments.filter(item => (item.currency ?? 'USD') === currency && !item.id.startsWith('challenge:'));
+    if (!selected && !commitment.id.startsWith('challenge:') && currencyCommitments.length >= 3) {
       toast.error('Choose up to 3 commitments in each currency so your plan stays manageable.');
       return;
     }

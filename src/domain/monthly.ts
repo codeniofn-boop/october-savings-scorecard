@@ -71,7 +71,8 @@ export function suggestedSaved(comparison: MonthComparison, goal: Goal): number 
 
 /** Commitments that had started by this month, scored on this month's transactions. */
 export function checkInCommitments(transactions: Transaction[], commitments: Commitment[], goal: Goal, month: string) {
-  const started = commitments.filter(c => (c.currency ?? 'USD') === goal.currency && c.startedMonth.slice(0, 7) <= month);
+  // Challenges (id "challenge:…") last one month; commitments carry on from the month they start.
+  const started = commitments.filter(c => (c.currency ?? 'USD') === goal.currency && (c.id.startsWith('challenge:') ? c.startedMonth.slice(0, 7) === month : c.startedMonth.slice(0, 7) <= month));
   return scoreCommitments(transactions, started, goal, month).results;
 }
 

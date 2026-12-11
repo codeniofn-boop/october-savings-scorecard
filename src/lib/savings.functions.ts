@@ -58,7 +58,7 @@ const scorecardSchema = z.object({
   results: z.array(commitmentSchema.extend({
     actual: moneySchema.nonnegative(),
     status: z.enum(['met', 'partly met', 'missed']),
-  })).max(3),
+  })).max(4), // up to 3 commitments plus that month's challenge
   sample: z.boolean().optional(),
 });
 const reviewSchema = z.object({

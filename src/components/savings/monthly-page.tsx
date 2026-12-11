@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Eye, Info, Printer, Target, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Eye, Flag, Info, Printer, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { categoryLabels, exactMoney, money, scorecardKey } from '@/domain/engine';
 import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, goalWhatIf, monthAlerts, monthlyTrend, reminderIcs, statementMonths, suggestedSaved, upcomingBills, type MonthAlert } from '@/domain/monthly';
 import { displayMerchantName } from '@/domain/merchant';
+import { challengesCompleted, isChallenge, suggestChallenges } from '@/domain/challenges';
 import { useWorkspace } from './workspace';
 import { EmptyState, PageHeader } from './shell';
 
@@ -47,6 +48,17 @@ export function MonthlyCheckInPage() {
   const results = useMemo(() => month ? checkInCommitments(w.transactions, w.commitments, w.goal, month) : [], [w.transactions, w.commitments, w.goal, month]);
   const savedCheckIns = useMemo(() => w.scorecards.filter(s => (s.currency ?? 'USD') === w.currency), [w.scorecards, w.currency]);
   const existing = savedCheckIns.find(s => s.month === month);
+  const commitmentResults = results.filter(r => !isChallenge(r));
+  const challengeResult = results.find(isChallenge);
+  const latestMonth = months.length ? months[months.length - 1] : null;
+  const challengeIdeas = useMemo(() => month && month === latestMonth ? suggestChallenges(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month, latestMonth]);
+  const nextMonth = challengeIdeas[0]?.startedMonth ?? null;
+  const chosenChallenge = nextMonth ? w.commitments.find(c => isChallenge(c) && (c.currency ?? 'USD') === w.currency && c.startedMonth.slice(0, 7) === nextMonth) : undefined;
+  const completedChallenges = challengesCompleted(savedCheckIns);
+  async function chooseChallenge(idea: (typeof challengeIdeas)[number]) {
+    if (chosenChallenge && chosenChallenge.id !== idea.id) await w.toggleCommitment(chosenChallenge);
+    await w.toggleCommitment(idea);
+  }
   const suggestion = comparison ? suggestedSaved(comparison, w.goal) : null;
 
   const [putAside, setPutAside] = useState('');
@@ -129,10 +141,24 @@ export function MonthlyCheckInPage() {
     </section>}
 
     <section className="report-section"><h2>Your commitments</h2>
-      {!results.length ? <div className="info-banner"><Info size={18} />No commitments for this month yet.<Button variant="link" className="no-print" asChild><Link to="/commitments">Choose up to three<ArrowRight /></Link></Button></div>
-        : results.map(c => <div className="score-result" key={c.id}><span className={`score-status ${c.status === 'met' ? 'met' : 'partial'}`}>{c.status === 'met' ? <CheckCircle2 size={23} /> : <Target size={23} />}</span><div><h3>{c.title}</h3><p>Target: {c.metric === 'count' ? `${c.target} purchases` : money(c.target, w.currency)} · Actual: {c.metric === 'count' ? `${c.actual} purchases` : money(c.actual, w.currency)} · {c.status === 'met' ? 'Met' : c.status === 'partly met' ? 'Partly met' : 'Missed'}</p></div></div>)}
+      {!commitmentResults.length ? <div className="info-banner"><Info size={18} />No commitments for this month yet.<Button variant="link" className="no-print" asChild><Link to="/commitments">Choose up to three<ArrowRight /></Link></Button></div>
+        : commitmentResults.map(c => <div className="score-result" key={c.id}><span className={`score-status ${c.status === 'met' ? 'met' : 'partial'}`}>{c.status === 'met' ? <CheckCircle2 size={23} /> : <Target size={23} />}</span><div><h3>{c.title}</h3><p>Target: {c.metric === 'count' ? `${c.target} purchases` : money(c.target, w.currency)} · Actual: {c.metric === 'count' ? `${c.actual} purchases` : money(c.actual, w.currency)} · {c.status === 'met' ? 'Met' : c.status === 'partly met' ? 'Partly met' : 'Missed'}</p></div></div>)}
       <div className="report-narrative"><Target size={26} /><div><h3>For next month</h3><p>{adjustment}</p></div></div>
     </section>
+
+    {challengeResult && <section className="report-section"><h2>This month's challenge</h2>
+      <div className="score-result"><span className={`score-status ${challengeResult.status === 'met' ? 'met' : 'partial'}`}>{challengeResult.status === 'met' ? <CheckCircle2 size={23} /> : <Flag size={23} />}</span><div><h3>{challengeResult.title}</h3><p>{challengeResult.metric === 'count' ? `Goal: ${challengeResult.target === 0 ? 'none' : `${challengeResult.target} or fewer`} · You had ${challengeResult.actual}` : `Goal: ${challengeResult.target === 0 ? 'no fees' : `under ${money(challengeResult.target, w.currency)}`} · You spent ${exactMoney(challengeResult.actual, w.currency)}`} · {challengeResult.status === 'met' ? 'Done. Nice work.' : challengeResult.status === 'partly met' ? 'Close. Worth another try.' : 'Not this time, and that is fine.'}</p></div></div>
+    </section>}
+
+    {challengeIdeas.length > 0 && <section className="report-section no-print"><h2>Try a challenge in {monthName(nextMonth!).split(' ')[0]}</h2>
+      <p>Optional. One month, based on your own spending. Pick one, or skip it.</p>
+      <div className="challenge-list">{challengeIdeas.map(idea => {
+        const picked = chosenChallenge?.id === idea.id;
+        return <div key={idea.id} className={`challenge-card ${picked ? 'selected' : ''}`}><div><h3>{idea.title}</h3><p>{idea.description} Could keep about {money(idea.savings, w.currency)} in your pocket.</p></div>
+          <Button type="button" variant={picked ? 'default' : 'outline'} size="sm" disabled={!w.ready} aria-pressed={picked} onClick={() => picked ? w.toggleCommitment(idea) : chooseChallenge(idea)}>{picked ? <><CheckCircle2 />Chosen</> : 'Take this one'}</Button></div>;
+      })}</div>
+      {chosenChallenge && <p className="subtle-note"><Info size={14} />We'll score it at your {monthName(nextMonth!).split(' ')[0]} check-in. Tap Chosen to drop it.</p>}
+    </section>}
 
     {bills.length > 0 && <section className="report-section"><h2>Coming up in {monthName(bills[0]!.month).split(' ')[0]}</h2><p>Bills and subscriptions that came once a month. Dates are approximate.</p>
       <ul className="checkin-movers checkin-bills">{bills.map(b => <li key={b.merchant}><span>{displayMerchantName(b.merchant, b.category)}</span><span><CalendarClock size={13} />about the {ordinal(b.day)}</span><span>{exactMoney(b.amount, w.currency)}</span></li>)}
@@ -145,6 +171,7 @@ export function MonthlyCheckInPage() {
     </section>}
 
     {savedCheckIns.length > 0 && <section className="report-section"><h2>Past check-ins</h2>
+      {completedChallenges > 0 && <p><Flag size={14} /> {completedChallenges} {completedChallenges === 1 ? 'challenge' : 'challenges'} completed so far.</p>}
       <ul className="checkin-movers checkin-history">{[...savedCheckIns].sort((a, b) => b.month.localeCompare(a.month)).map(s => <li key={s.month}><button type="button" onClick={() => setChosen(s.month)}>{monthName(s.month)}</button><span>{money(s.saved, w.currency)} put aside</span><span>{s.results.filter(r => r.status === 'met').length} of {s.results.length} met</span></li>)}</ul>
     </section>}
 

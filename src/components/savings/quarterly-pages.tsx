@@ -10,6 +10,7 @@ import { CoverageNote } from './coverage-note';
 import { alternativesFor, type NearbyPlace } from '@/domain/location';
 import { LocationPanel, NearbyList } from './nearby-places';
 import { NarrativeReport } from './narrative-report';
+import { isChallenge } from '@/domain/challenges';
 
 const confidenceLabels: Record<QuarterSuggestion['confidence'], string> = { exact: 'Exact', 'published price': 'Published price', 'estimate range': 'Estimate' };
 const sourceLabels: Record<QuarterSuggestion['source'], string> = { transactions: 'From your statements', 'Canadian merchant table': 'Typical savings range', 'US merchant table': 'Typical savings range', 'your entered price': 'Your price' };
@@ -69,7 +70,7 @@ export function QuarterlyReportPage() {
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[] | null>(null);
   useEffect(() => { setNearbyPlaces(null); setCity(null); }, [w.currency]);
   const quarterStart = `${r.quarter.first}-01`;
-  const activeCommitments = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency);
+  const activeCommitments = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency && !isChallenge(c));
 
   if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="YOUR QUARTERLY REPORT" title="Three months. One clear plan." description="Upload statements or load samples to begin." /><EmptyState /></>;
 
@@ -120,7 +121,7 @@ function FindingCard({ finding }: { finding: SpendingFinding }) {
 export function QuarterlyCommitmentsPage() {
   const w = useWorkspace();
   const r = useReport();
-  const active = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency);
+  const active = w.commitments.filter(c => (c.currency ?? 'USD') === w.currency && !isChallenge(c));
   if (!w.transactions.some(t => t.currency === w.currency)) return <><PageHeader eyebrow="LESS PRESSURE. MORE FOLLOW-THROUGH." title="Small promises to yourself." description="Choose up to three quarterly suggestions." /><EmptyState /></>;
   return <><PageHeader eyebrow={`${w.currency} · ${quarterName(r.quarter.first, r.quarter.last)}`} title="Turn a suggestion into a target." description="Pick up to three changes. Your next monthly check-in measures the same merchant and currency." />
     <CoverageNote />
