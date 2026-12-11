@@ -52,3 +52,11 @@ describe('Card numbers are masked without eating the next word (PP-020)', () => 
     expect(maskSensitive('ACCT 123456789012 FEE')).toBe('ACCT [masked] FEE');
   });
 });
+
+describe('Bank fee wording on Canadian statements', () => {
+  it('files account, plan and service fees as Fees & interest', async () => {
+    const { categorize } = await import('./engine');
+    for (const d of ['MONTHLY ACCOUNT FEE', 'MONTHLY PLAN FEE', 'SERVICE CHARGE', 'OVERDRAFT INTEREST', 'NSF FEE', 'MONTHLY BANK FEE']) expect([d, categorize(d)]).toEqual([d, 'fees']);
+    expect(categorize('E-TRANSFER SENT FEE SPLIT ALEX')).not.toBe('fees');
+  });
+});
