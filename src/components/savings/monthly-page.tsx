@@ -1,15 +1,28 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, CalendarPlus, CheckCircle2, Info, Target, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Eye, Info, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { categoryLabels, money, scorecardKey } from '@/domain/engine';
-import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, monthlyTrend, reminderIcs, statementMonths, suggestedSaved } from '@/domain/monthly';
+import { categoryLabels, exactMoney, money, scorecardKey } from '@/domain/engine';
+import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, goalWhatIf, monthAlerts, monthlyTrend, reminderIcs, statementMonths, suggestedSaved, upcomingBills, type MonthAlert } from '@/domain/monthly';
+import { displayMerchantName } from '@/domain/merchant';
 import { useWorkspace } from './workspace';
 import { EmptyState, PageHeader } from './shell';
 
 const monthName = (month: string) => new Date(`${month}-02T00:00:00Z`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortMonth = (month: string) => new Date(`${month}-02T00:00:00Z`).toLocaleDateString('en-CA', { month: 'short', timeZone: 'UTC' });
+const ordinal = (day: number) => `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`;
+const extras = [2500, 5000, 10000, 20000];
+
+function alertText(a: MonthAlert, currency: Parameters<typeof money>[1]) {
+  const store = a.merchant ? displayMerchantName(a.merchant, a.category) : '';
+  switch (a.kind) {
+    case 'fee': return { title: `Bank fees: ${exactMoney(a.amount, currency)}`, body: 'Check your account plan, or ask your bank whether a fee can be waived.' };
+    case 'price-up': return { title: `${store} went up to ${exactMoney(a.amount, currency)}`, body: `It was ${exactMoney(a.previous ?? 0, currency)}. Check the new price is still worth it to you.` };
+    case 'new-charge': return { title: `New subscription: ${store}, ${exactMoney(a.amount, currency)}`, body: 'This is the first time it shows up. Make sure it’s one you meant to sign up for.' };
+    case 'category-up': return { title: `${a.category ? categoryLabels[a.category] : 'Spending'}: ${money(a.amount, currency)} more than usual`, body: `You usually spend about ${money(a.usual ?? 0, currency)} here. Worth a quick look at what changed.` };
+  }
+}
 const signed = (cents: number, currency: Parameters<typeof money>[1]) => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${money(Math.abs(cents), currency)}`;
 
 function downloadReminder(day: number) {
@@ -49,6 +62,10 @@ export function MonthlyCheckInPage() {
   const adjustment = checkInAdjustment(results);
   const current = validTyped === null ? null : { saved: validTyped, cumulative: progress.saved, projected: progress.projected ? `${progress.projected}-01` : null, adjustment, results };
   const isSaved = Boolean(existing && current && scorecardKey(month, existing) === scorecardKey(month, current));
+  const alerts = useMemo(() => month ? monthAlerts(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month]);
+  const bills = useMemo(() => month ? upcomingBills(w.transactions, w.currency, month) : [], [w.transactions, w.currency, month]);
+  const [extra, setExtra] = useState(5000);
+  const whatIf = goalWhatIf(w.goal, checkIns, month, extra);
   const [reminderDay, setReminderDay] = useState(3);
   const [finishing, setFinishing] = useState(false);
 
@@ -84,6 +101,10 @@ export function MonthlyCheckInPage() {
         <p>{progress.remaining === 0 ? 'You reached your goal.' : progress.projected ? (progress.onTrack ? 'On track for your target date.' : `Later than your target, ${monthName(w.goal.date.slice(0, 7))}.`) : 'Appears once you’ve put money aside.'}</p></div>
     </div>
 
+    {alerts.length > 0 && <section className="checkin-alerts" aria-label="Worth a look"><h2><Eye size={18} />Worth a look</h2>
+      <ul>{alerts.map((a, i) => { const t = alertText(a, w.currency); return <li key={i}><strong>{t.title}</strong><span>{t.body}</span></li>; })}</ul>
+    </section>}
+
     <form className="report-section checkin-confirm" onSubmit={finish}>
       <h2>What did you put aside?</h2>
       <p>{suggestion !== null ? `Your income minus spending was ${money(suggestion, w.currency)}. Change it if you moved a different amount to savings.` : 'This statement has no income on it, so we can’t work it out. Enter the amount if you know it, or 0.'}</p>
@@ -109,6 +130,16 @@ export function MonthlyCheckInPage() {
         : results.map(c => <div className="score-result" key={c.id}><span className={`score-status ${c.status === 'met' ? 'met' : 'partial'}`}>{c.status === 'met' ? <CheckCircle2 size={23} /> : <Target size={23} />}</span><div><h3>{c.title}</h3><p>Target: {c.metric === 'count' ? `${c.target} purchases` : money(c.target, w.currency)} · Actual: {c.metric === 'count' ? `${c.actual} purchases` : money(c.actual, w.currency)} · {c.status === 'met' ? 'Met' : c.status === 'partly met' ? 'Partly met' : 'Missed'}</p></div></div>)}
       <div className="report-narrative"><Target size={26} /><div><h3>For next month</h3><p>{adjustment}</p></div></div>
     </section>
+
+    {bills.length > 0 && <section className="report-section"><h2>Coming up in {monthName(bills[0]!.month).split(' ')[0]}</h2><p>Bills and subscriptions that came once a month. Dates are approximate.</p>
+      <ul className="checkin-movers checkin-bills">{bills.map(b => <li key={b.merchant}><span>{displayMerchantName(b.merchant, b.category)}</span><span><CalendarClock size={13} />about the {ordinal(b.day)}</span><span>{exactMoney(b.amount, w.currency)}</span></li>)}
+        <li className="checkin-total"><span>Total</span><span /><span>{exactMoney(bills.reduce((sum, b) => sum + b.amount, 0), w.currency)}</span></li></ul>
+    </section>}
+
+    {progress.remaining > 0 && <section className="report-section"><h2>What if you put aside a little more?</h2>
+      <div className="checkin-extras" role="group" aria-label="Extra each month">{extras.map(x => <button type="button" key={x} aria-pressed={extra === x} onClick={() => setExtra(x)}>+{money(x, w.currency)}</button>)}</div>
+      <p className="checkin-whatif">{whatIf.projected ? <>With <strong>{money(extra, w.currency)} more</strong> a month, you’d reach {w.goal.name || 'your goal'} in <strong>{monthName(whatIf.projected)}</strong>{whatIf.monthsSooner ? <>, {whatIf.monthsSooner} {whatIf.monthsSooner === 1 ? 'month' : 'months'} sooner</> : ''}.</> : 'Confirm what you put aside to see this.'}</p>
+    </section>}
 
     {savedCheckIns.length > 0 && <section className="report-section"><h2>Past check-ins</h2>
       <ul className="checkin-movers checkin-history">{[...savedCheckIns].sort((a, b) => b.month.localeCompare(a.month)).map(s => <li key={s.month}><button type="button" onClick={() => setChosen(s.month)}>{monthName(s.month)}</button><span>{money(s.saved, w.currency)} put aside</span><span>{s.results.filter(r => r.status === 'met').length} of {s.results.length} met</span></li>)}</ul>

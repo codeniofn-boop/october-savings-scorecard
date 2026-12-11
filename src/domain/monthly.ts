@@ -1,6 +1,6 @@
 // Monthly check-in: one month compared with your usual, commitments, and confirmed savings.
 // Pure and browser-safe; all money in integer cents.
-import { addMonths, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction } from './engine';
+import { addMonths, monthsBetween, scoreCommitments, type Category, type Commitment, type Currency, type Goal, type Transaction } from './engine';
 
 const monthOf = (t: Pick<Transaction, 'date'>) => t.date.slice(0, 7);
 const inCurrency = (rows: Transaction[], currency: Currency) => rows.filter(t => (t.currency ?? 'USD') === currency);
@@ -120,4 +120,72 @@ export function reminderIcs(dayOfMonth: number, now: Date, url: string): string 
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Pocketplan monthly check-in', 'TRIGGER:PT9H', 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n');
+}
+
+const personalTransfers = 'personal transfers';
+const billCategories: Category[] = ['housing', 'utilities', 'subscriptions'];
+const chargesByMerchant = (rows: Transaction[]) => {
+  const groups = new Map<string, Transaction[]>();
+  for (const t of spendingRows(rows)) if (t.merchant !== personalTransfers) groups.set(t.merchant, [...(groups.get(t.merchant) ?? []), t]);
+  return groups;
+};
+
+export interface MonthAlert {
+  kind: 'fee' | 'price-up' | 'new-charge' | 'category-up';
+  amount: number;
+  merchant?: string;
+  category?: Category;
+  previous?: number;
+  usual?: number;
+}
+
+/** Up to three things in the month worth a look, most important first. Describes; never judges. */
+export function monthAlerts(transactions: Transaction[], currency: Currency, month: string, limit = 3): MonthAlert[] {
+  const rows = inCurrency(transactions, currency);
+  const earlierMonths = statementMonths(transactions, currency).filter(m => m < month);
+  const alerts: MonthAlert[] = [];
+  const fees = spendingRows(rows).filter(t => monthOf(t) === month && t.category === 'fees' && t.merchant !== personalTransfers);
+  if (fees.length) alerts.push({ kind: 'fee', amount: fees.reduce((sum, t) => sum - t.amount, 0) });
+  if (earlierMonths.length) {
+    for (const [merchant, charges] of chargesByMerchant(rows)) {
+      const now = charges.filter(t => monthOf(t) === month);
+      const before = charges.filter(t => monthOf(t) < month).sort((a, b) => a.date.localeCompare(b.date));
+      const last = before.at(-1);
+      if (now.length !== 1 || !now[0]) continue;
+      const amount = -now[0].amount;
+      const earlierByMonth = new Set(before.map(monthOf));
+      if (last && billCategories.includes(now[0].category) && earlierByMonth.size === before.length && amount > -last.amount) alerts.push({ kind: 'price-up', merchant, category: now[0].category, amount, previous: -last.amount });
+      else if (!before.length && now[0].category === 'subscriptions') alerts.push({ kind: 'new-charge', merchant, category: 'subscriptions', amount });
+    }
+  }
+  for (const c of compareMonth(transactions, currency, month).categories) {
+    if (c.usual === null || c.change === null || c.change < 2500) continue;
+    if (c.usual > 0 && c.change / c.usual <= 0.3) continue;
+    alerts.push({ kind: 'category-up', category: c.category, amount: c.change, usual: c.usual });
+  }
+  const order: MonthAlert['kind'][] = ['fee', 'price-up', 'new-charge', 'category-up'];
+  return alerts.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || b.amount - a.amount).slice(0, limit);
+}
+
+/** Bills likely next month: housing, utilities and subscriptions charged once a month, seen in 2+ months including this one. */
+export function upcomingBills(transactions: Transaction[], currency: Currency, month: string) {
+  const next = addMonths(month, 1).slice(0, 7);
+  const bills: { merchant: string; category: Category; day: number; amount: number; month: string }[] = [];
+  for (const [merchant, all] of chargesByMerchant(inCurrency(transactions, currency))) {
+    const charges = all.filter(t => monthOf(t) <= month).sort((a, b) => a.date.localeCompare(b.date));
+    const months = new Set(charges.map(monthOf));
+    const last = charges.at(-1);
+    if (!last || !billCategories.includes(last.category) || months.size < 2 || months.size !== charges.length || monthOf(last) !== month) continue;
+    bills.push({ merchant, category: last.category, day: Number(last.date.slice(8, 10)), amount: -last.amount, month: next });
+  }
+  return bills.sort((a, b) => a.day - b.day || b.amount - a.amount);
+}
+
+/** Finish month if you put aside `extra` more each month, and how many months sooner than now. */
+export function goalWhatIf(goal: Goal, checkIns: { month: string; saved: number }[], month: string, extra: number) {
+  const base = goalProgress(goal, checkIns, month);
+  const pace = (base.pace ?? 0) + extra;
+  if (base.remaining === 0 || pace <= 0) return { projected: null, monthsSooner: null };
+  const projected = addMonths(month, Math.ceil(base.remaining / pace)).slice(0, 7);
+  return { projected, monthsSooner: base.projected ? monthsBetween(projected, base.projected) - 1 : null };
 }

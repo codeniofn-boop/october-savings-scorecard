@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Category, Commitment, Goal, Transaction } from './engine';
-import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, monthlyTrend, reminderIcs, statementMonths, suggestedSaved } from './monthly';
+import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, goalWhatIf, monthAlerts, monthlyTrend, reminderIcs, statementMonths, suggestedSaved, upcomingBills } from './monthly';
 
 let n = 0;
 const tx = (date: string, merchant: string, amount: number, category: Category, extra: Partial<Transaction> = {}): Transaction =>
@@ -141,5 +141,69 @@ describe('Calendar reminder', () => {
     expect(ics).toContain('URL:https://poktplan.lovable.app/scorecard');
     expect(ics).not.toMatch(/\$|\d+\.\d{2}/);
     expect(ics.split('\r\n').every(line => line.length <= 75)).toBe(true);
+  });
+});
+
+describe('Worth a look', () => {
+  it('flags a category well above your usual, but not a small rise', () => {
+    const bigger = history().map(t => t.merchant === 'loblaws' && t.date.startsWith('2026-09') ? { ...t, amount: -54000 } : t);
+    const alerts = monthAlerts(bigger, 'CAD', '2026-09');
+    expect(alerts.map(a => a.kind)).toEqual(['category-up']);
+    expect(alerts[0]).toMatchObject({ category: 'groceries', amount: 14000, usual: 40000 });
+    expect(monthAlerts(history(), 'CAD', '2026-09')).toEqual([]); // exactly 30% is not "over 30%"
+    const small = history().map(t => t.merchant === 'loblaws' && t.date.startsWith('2026-09') ? { ...t, amount: -44000 } : t);
+    expect(monthAlerts(small, 'CAD', '2026-09')).toEqual([]);
+  });
+  it('flags bank fees, a price rise and a new subscription, most important first, at most three', () => {
+    const rows = [...history(),
+      ...['2026-06', '2026-07', '2026-08'].map(m => tx(`${m}-05`, 'netflix', -1549, 'subscriptions')),
+      tx('2026-09-05', 'netflix', -1999, 'subscriptions'),
+      tx('2026-09-09', 'crave', -1999, 'subscriptions'),
+      tx('2026-09-30', 'monthly account fee', -1695, 'fees'),
+    ];
+    const alerts = monthAlerts(rows, 'CAD', '2026-09');
+    expect(alerts.map(a => a.kind)).toEqual(['fee', 'price-up', 'new-charge']);
+    expect(alerts.map(a => a.amount)).toEqual([1695, 1999, 1999]);
+    expect(alerts[1]).toMatchObject({ merchant: 'netflix', previous: 1549 });
+  });
+  it('never treats payments to people as fees or bills', () => {
+    const rows = [...history(), tx('2026-09-12', 'personal transfers', -2500, 'fees')];
+    expect(monthAlerts(rows, 'CAD', '2026-09').some(a => a.kind === 'fee')).toBe(false);
+  });
+  it('says nothing about new charges in your first month', () => {
+    expect(monthAlerts([tx('2026-06-09', 'crave', -1999, 'subscriptions')], 'CAD', '2026-06')).toEqual([]);
+  });
+});
+
+describe('Coming up', () => {
+  it('lists once-a-month charges for next month with an approximate day and the last amount', () => {
+    const rows = [...history(), tx('2026-08-05', 'netflix', -1549, 'subscriptions'), tx('2026-09-06', 'netflix', -1999, 'subscriptions')];
+    expect(upcomingBills(rows, 'CAD', '2026-09')).toEqual([
+      { merchant: 'oak rent', category: 'housing', day: 2, amount: 150000, month: '2026-10' },
+      { merchant: 'netflix', category: 'subscriptions', day: 6, amount: 1999, month: '2026-10' },
+      { merchant: 'loblaws', category: 'groceries', day: 10, amount: 52000, month: '2026-10' },
+      { merchant: 'doordash', category: 'dining', day: 15, amount: 8000, month: '2026-10' },
+    ].filter(b => b.category === 'housing' || b.category === 'subscriptions'));
+  });
+  it('leaves out stores you visit several times a month, charges that stopped, and payments to people', () => {
+    const rows = [
+      tx('2026-08-03', 'tim hortons', -500, 'dining'), tx('2026-08-20', 'tim hortons', -600, 'dining'),
+      tx('2026-09-03', 'tim hortons', -500, 'dining'), tx('2026-09-21', 'tim hortons', -700, 'dining'),
+      tx('2026-07-05', 'spotify', -1199, 'subscriptions'), tx('2026-08-05', 'spotify', -1199, 'subscriptions'),
+      tx('2026-08-01', 'personal transfers', -50000, 'other'), tx('2026-09-01', 'personal transfers', -50000, 'other'),
+      tx('2026-09-30', 'hydro one', -9000, 'utilities'),
+    ];
+    expect(upcomingBills(rows, 'CAD', '2026-09')).toEqual([]);
+  });
+});
+
+describe('What if', () => {
+  const checkIns = [{ month: '2026-09', saved: 50000 }];
+  it('shows how much sooner an extra amount each month finishes the goal', () => {
+    // 350,000 left: 7 months at 50,000; 5 months at 70,000.
+    expect(goalWhatIf(goal, checkIns, '2026-09', 20000)).toEqual({ projected: '2027-02', monthsSooner: 2 });
+  });
+  it('gives a finish date when there was no pace before', () => {
+    expect(goalWhatIf(goal, [], '2026-09', 50000)).toEqual({ projected: '2027-05', monthsSooner: null });
   });
 });

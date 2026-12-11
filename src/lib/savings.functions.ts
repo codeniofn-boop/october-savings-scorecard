@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
 import { moneyProfileSchema, type MoneyProfile } from '@/domain/profile';
-import { categories, currencies, excluded, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
+import { categories, currencies, excluded, savedCategory, maskSensitive, normalizeMerchant, type Category, type Commitment, type Currency, type Goal, type Transaction } from '@/domain/engine';
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const moneySchema = z.number().int().safe();
@@ -147,7 +147,7 @@ async function readWorkspace(supabase: Client, userId: string): Promise<SavedWor
       description: row.description,
       amount: Number(row.amount_cents),
       currency: row.currency as Currency,
-      category: row.category as Category,
+      category: savedCategory(row.description, Number(row.amount_cents), row.category as Category),
       // Re-check on load so older imports follow the current rule (e-Transfers to people now count as spending).
       excluded: excluded(row.description),
       sample: row.is_sample,

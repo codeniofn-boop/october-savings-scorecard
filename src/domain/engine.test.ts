@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { displayMerchantName } from './merchant';
-import { money, exactMoney, parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
+import { money, exactMoney, savedCategory, parseCSV, parseDate, parseAmount, maskSensitive, categorize, normalizeMerchant, excluded, deduplicate, buildReport, recurringCharges, scoreCommitments, addMonths, monthsBetween, type Goal, type Mapping } from './engine';
 const sample=(month:number)=>parseCSV(readFileSync(`public/samples/2026-${month}-signed.csv`,'utf8'),undefined,true).transactions;
 const base=[...sample(7),...sample(8),...sample(9)];
 const goal:Goal={name:'Buffer',amount:800000,date:'2027-04-01',income:null,startingSavings:120000,currency:'USD'};
@@ -169,5 +169,17 @@ describe('Scorecard saving',()=>{
   it('notices when a number changes',()=>{
     expect(scorecardKey('2026-10',{...score,saved:74800})).not.toBe(scorecardKey('2026-10',score));
     expect(scorecardKey('2026-10',{...score,results:[{id:'a',actual:12000,status:'met'},{id:'b',actual:3,status:'met'}]})).not.toBe(scorecardKey('2026-10',score));
+  });
+});
+
+describe('Saved rows from before the e-Transfer rule', () => {
+  it('moves a sent e-Transfer saved as a fee to the current category', () => {
+    expect(savedCategory('INTERAC E TRANSFER SENT', -2500, 'fees')).toBe('other');
+    expect(savedCategory('E-TRANSFER SENT LANDLORD RENT', -145000, 'fees')).toBe('housing');
+  });
+  it('leaves received e-Transfers and ordinary rows alone', () => {
+    expect(savedCategory('E TRANSFER RECEIVED', 4000, 'income')).toBe('income');
+    expect(savedCategory('MONTHLY ACCOUNT FEE', -1695, 'fees')).toBe('fees');
+    expect(savedCategory('LOBLAWS 1234', -8210, 'groceries')).toBe('groceries');
   });
 });
