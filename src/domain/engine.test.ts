@@ -183,3 +183,56 @@ describe('Saved rows from before the e-Transfer rule', () => {
     expect(savedCategory('LOBLAWS 1234', -8210, 'groceries')).toBe('groceries');
   });
 });
+
+describe('Credit card files that show purchases as positive numbers (PP-005)',()=>{
+  const card='Date,Description,Amount\n2026-09-02,LOBLAWS 1029,82.10\n2026-09-03,TIM HORTONS #123,4.25\n2026-09-05,AMAZON.CA,35.99\n2026-09-08,SHELL C12345,60.00\n2026-09-12,NETFLIX.COM,16.49\n2026-09-14,AMAZON.CA REFUND,-12.00\n2026-09-15,PAYMENT - THANK YOU,-500.00\n';
+  it('asks about the sign and treats purchases as spending by default',()=>{
+    const r=parseCSV(card,undefined,false,'CAD');
+    expect(r.positivePurchases).toBe(true);expect(r.mapping.expensePositive).toBe(true);expect(r.needsMapping).toBe(false);
+    expect(r.transactions.map(t=>[t.description,t.amount])).toEqual([['LOBLAWS 1029',-8210],['TIM HORTONS #123',-425],['AMAZON.CA',-3599],['SHELL C12345',-6000],['NETFLIX.COM',-1649],['AMAZON.CA REFUND',1200],['PAYMENT - THANK YOU',50000]]);
+    expect(r.transactions.slice(0,4).map(t=>t.category)).toEqual(['groceries','dining','other','transport']);expect(r.transactions[5]?.category).toBe('income');
+    expect(r.transactions.find(t=>t.description.startsWith('PAYMENT'))?.excluded).toBe(true);
+  });
+  it('keeps the file as written when the user answers no',()=>{
+    const first=parseCSV(card,undefined,false,'CAD');const r=parseCSV(card,{...first.mapping,expensePositive:false},false,'CAD');
+    expect(r.transactions[0]?.amount).toBe(8210);expect(r.transactions[5]?.amount).toBe(-1200);expect(r.needsMapping).toBe(false);expect(r.positivePurchases).toBe(false);
+  });
+  it('does not ask about a Canadian chequing file with mixed signs',()=>{
+    const r=parseCSV('Date,Description,Amount\n2026-09-01,PAYROLL DEPOSIT ACME,2100.00\n2026-09-02,LOBLAWS 1029,-82.10\n2026-09-03,E-TRANSFER RECEIVED AMY,50.00\n2026-09-04,TIM HORTONS,-4.25\n2026-09-05,ROGERS,-95.00\n',undefined,false,'CAD');
+    expect(r.positivePurchases).toBe(false);expect(r.mapping.expensePositive).toBe(false);expect(r.needsMapping).toBe(false);expect(r.transactions.map(t=>t.amount)).toEqual([210000,-8210,5000,-425,-9500]);
+  });
+  it('does not ask about a file of deposits',()=>{
+    const r=parseCSV('Date,Description,Amount\n2026-09-01,PAYROLL DEPOSIT ACME,2100.00\n2026-09-15,PAYROLL DEPOSIT ACME,2100.00\n2026-09-20,E-TRANSFER RECEIVED AMY,50.00\n2026-09-30,INTEREST PAID,1.25\n',undefined,false,'CAD');
+    expect(r.positivePurchases).toBe(false);expect(r.transactions.every(t=>t.amount>0)).toBe(true);
+  });
+  it('imports every sample statement exactly as before, with no question',()=>{
+    for (const month of [7,8,9,10]) for (const kind of ['signed','split']) { const r=parseCSV(readFileSync(`public/samples/2026-${month}-${kind}.csv`,'utf8')); expect(r.positivePurchases).toBe(false); expect(r.needsMapping).toBe(false); expect(r.noHeader).toBe(false); }
+    const july=parseCSV(readFileSync('public/samples/2026-7-signed.csv','utf8'));expect(july.transactions).toHaveLength(62);expect(july.mapping.expensePositive).toBe(false);expect(july.transactions.map(t=>t.amount)).toEqual(sample(7).map(t=>t.amount));
+  });
+});
+
+describe('CSV files with no header row (PP-006)',()=>{
+  const rbc='09/05/2026,LOBLAWS 1029,-82.10,,\n09/06/2026,TIM HORTONS,-4.25,,\n09/07/2026,PAYROLL DEPOSIT,2100.00,,\n';
+  it('keeps the first row as a transaction and numbers the columns',()=>{
+    const r=parseCSV(rbc,undefined,false,'CAD');
+    expect(r.noHeader).toBe(true);expect(r.headers).toEqual(['Column 1','Column 2','Column 3','Column 4','Column 5']);expect(r.rows).toHaveLength(3);expect(r.needsMapping).toBe(true);
+    expect(r.mapping).toMatchObject({date:'Column 1',description:'Column 2',amount:'Column 3',debit:'',credit:''});
+    expect(r.transactions.map(t=>t.description)).toEqual(['LOBLAWS 1029','TIM HORTONS','PAYROLL DEPOSIT']);
+  });
+  it('imports all rows once the user confirms the numbered columns',()=>{
+    const r=parseCSV(rbc,parseCSV(rbc).mapping,false,'CAD');
+    expect(r.needsMapping).toBe(false);expect(r.rejected).toBe(0);expect(r.transactions.map(t=>[t.date,t.amount])).toEqual([['2026-09-05',-8210],['2026-09-06',-425],['2026-09-07',210000]]);
+  });
+  it('guesses separate debit and credit columns, not the balance',()=>{
+    const r=parseCSV('09/05/2026,LOBLAWS 1029,82.10,,1234.56\n09/07/2026,PAYROLL DEPOSIT,,2100.00,3334.56\n',undefined,false,'CAD');
+    expect(r.noHeader).toBe(true);expect(r.mapping).toMatchObject({date:'Column 1',description:'Column 2',amount:'',debit:'Column 3',credit:'Column 4'});
+    expect(r.transactions.map(t=>t.amount)).toEqual([-8210,210000]);
+  });
+  it('still reads a normal header row as column names',()=>{
+    const r=parseCSV('Date,Description,Amount\n2026-09-05,LOBLAWS 1029,-82.10\n');expect(r.noHeader).toBe(false);expect(r.headers).toEqual(['Date','Description','Amount']);expect(r.transactions).toHaveLength(1);
+  });
+  it('asks about the sign on a headerless card file of positive purchases',()=>{
+    const r=parseCSV('2026-09-02,LOBLAWS 1029,82.10\n2026-09-03,TIM HORTONS,4.25\n2026-09-05,AMAZON.CA,35.99\n',undefined,false,'CAD');
+    expect(r.noHeader).toBe(true);expect(r.positivePurchases).toBe(true);expect(r.transactions.map(t=>t.amount)).toEqual([-8210,-425,-3599]);
+  });
+});

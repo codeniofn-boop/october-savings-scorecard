@@ -13,7 +13,7 @@ export interface Goal { name: string; amount: number; date: string; income: numb
 export interface Change { id: string; category: Category; title: string; description: string; baseline: number; target: number; savings: number; difficulty: 'Easy' | 'Moderate' | 'Hard'; metric: 'count' | 'spend'; currency?: Currency; merchant?: string; strategy?: Strategy; confidence?: Confidence; }
 export interface Commitment extends Change { startedMonth: string; sample?: boolean; }
 export interface Mapping { date: string; description: string; amount: string; debit: string; credit: string; dateOrder: 'MDY' | 'DMY'; expensePositive: boolean; }
-export interface ParseResult { transactions: Transaction[]; headers: string[]; rows: Record<string, string>[]; mapping: Mapping; needsMapping: boolean; rejected: number; currency: Currency; }
+export interface ParseResult { transactions: Transaction[]; headers: string[]; rows: Record<string, string>[]; mapping: Mapping; needsMapping: boolean; rejected: number; currency: Currency; /** Most rows are positive store purchases: ask whether positive means spending (answer in mapping.expensePositive). */ positivePurchases: boolean; /** The file had no header row; columns are named "Column 1", "Column 2", ... */ noHeader: boolean; }
 export const money = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(cents / 100);
 /** A single purchase, shown to the cent ($4.25); totals and averages use money() in whole dollars. */
 export const exactMoney = (cents: number, currency: Currency = 'USD') => new Intl.NumberFormat(currency === 'CAD' ? 'en-CA' : 'en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
@@ -58,27 +58,56 @@ export function parseAmount(value: string): number | null {
   const cleaned = value.trim().replace(/(?:CA|US|C)?\$/gi, '').replace(/[£€,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); if (!cleaned || !/^[+-]?\d+(\.\d{1,2})?$/.test(cleaned)) return null; return Math.round(Number(cleaned) * 100); }
 export function fingerprint(t: Pick<Transaction, 'date' | 'merchant' | 'amount'> & { currency?: Currency }) { const base = `${t.date}|${t.merchant}|${t.amount}`; return t.currency === 'CAD' ? `CAD|${base}` : base; }
 export function deduplicate(existing: Transaction[], incoming: Transaction[]) { const found = new Set(existing.map(t => t.id)); return [...existing, ...incoming.filter(t => { if (found.has(t.id)) return false; found.add(t.id); return true; })]; }
+// Money coming in on a card or account: refunds, deposits and rewards are not purchases even when the file shows them as positive.
+const moneyIn = /refund|return|reversal|rebate|cash ?back|reward|deposit|interest (?:paid|earned)|\bcredit\b/i;
+const looksLikePurchase = (description: string) => !personToPerson.test(description) && !excluded(description) && !moneyIn.test(description) && categorize(description) !== 'income';
+/** Card exports that list purchases as positive numbers: over 70% of rows positive, and most of those look like store purchases. */
+export function positivePurchaseFile(rows: Pick<Transaction, 'description' | 'amount'>[]) { const positive = rows.filter(t => t.amount > 0); return rows.length >= 3 && positive.length / rows.length > 0.7 && positive.filter(t => looksLikePurchase(t.description)).length / positive.length >= 0.5; }
+/** A first row holding a date and an amount is data, not column names (many Canadian bank exports have no header). */
+const isDataRow = (cells: string[]) => { const d = cells.findIndex(c => Boolean(parseDate(c, 'MDY') ?? parseDate(c, 'DMY'))); return d >= 0 && cells.some((c, i) => i !== d && parseAmount(c) !== null); };
+// Without a header, guess columns from the values: first date column, first text column, then one full amount column or a debit/credit pair (never the running balance after them).
+function guessColumns(headers: string[], rows: Record<string, string>[]): Pick<Mapping, 'date' | 'description' | 'amount' | 'debit' | 'credit'> {
+  const values = (h: string) => rows.map(r => (r[h] ?? '').trim());
+  const date = headers.find(h => values(h).every(v => Boolean(parseDate(v, 'MDY') ?? parseDate(v, 'DMY')))) ?? '';
+  const description = headers.find(h => h !== date && values(h).some(v => /[a-z]/i.test(v) && parseAmount(v) === null)) ?? '';
+  const money = headers.filter(h => h !== date && h !== description && values(h).some(Boolean) && values(h).every(v => !v || parseAmount(v) !== null));
+  const [first = '', second = ''] = money; const filled = (h: string) => values(h).map(Boolean);
+  if (first && filled(first).every(Boolean)) return { date, description, amount: first, debit: '', credit: '' };
+  if (second && filled(first).every((f, i) => f !== filled(second)[i])) return { date, description, amount: '', debit: first, credit: second };
+  return { date, description, amount: '', debit: '', credit: '' };
+}
 export function parseCSV(text: string, custom?: Mapping, sample = false, currency: Currency = 'USD'): ParseResult {
-  const parsed = Papa.parse<Record<string, string>>(text.replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: 'greedy', transformHeader: h => h.trim() });
-  const headers = parsed.meta.fields ?? [];
+  const clean = text.replace(/^\uFEFF/, '');
+  const firstRow = Papa.parse<string[]>(clean, { preview: 1, skipEmptyLines: 'greedy' }).data[0] ?? [];
+  const noHeader = isDataRow(firstRow);
+  let parsed: { data: Record<string, string>[]; errors: unknown[] }, headers: string[];
+  if (noHeader) { const grid = Papa.parse<string[]>(clean, { skipEmptyLines: 'greedy' }); headers = Array.from({ length: Math.max(...grid.data.map(r => r.length)) }, (_, i) => `Column ${i + 1}`); parsed = { data: grid.data.map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? '']))), errors: grid.errors }; }
+  else { const withHeader = Papa.parse<Record<string, string>>(clean, { header: true, skipEmptyLines: 'greedy', transformHeader: h => h.trim() }); headers = withHeader.meta.fields ?? []; parsed = withHeader; }
   const find = (pattern: RegExp) => headers.find(h => pattern.test(h)) ?? '';
-  const mapping: Mapping = custom ?? { date: find(/^(transaction |posting |posted )?date$/i), description: find(/description|merchant|memo|payee|details/i), amount: find(/^amount$|transaction amount/i), debit: find(/debit|withdrawal|charge/i), credit: find(/credit|deposit/i), dateOrder: 'MDY', expensePositive: false };
+  let mapping: Mapping = custom ?? { ...(noHeader ? guessColumns(headers, parsed.data) : { date: find(/^(transaction |posting |posted )?date$/i), description: find(/description|merchant|memo|payee|details/i), amount: find(/^amount$|transaction amount/i), debit: find(/debit|withdrawal|charge/i), credit: find(/credit|deposit/i) }), dateOrder: 'MDY', expensePositive: false };
   const validColumns = Boolean(mapping.date && mapping.description && (mapping.amount || (mapping.debit && mapping.credit)));
-  const transactions: Transaction[] = [];
-  const counts = new Map<string, number>(); let rejected = 0;
-  for (const row of parsed.data) {
-    const date = parseDate(row[mapping.date] ?? '', mapping.dateOrder);
-    const description = maskSensitive(row[mapping.description] ?? '').trim();
-    let amount = mapping.amount ? parseAmount(row[mapping.amount] ?? '') : null;
-    if (!mapping.amount) { const debit = parseAmount(row[mapping.debit] ?? '') ?? 0; const credit = parseAmount(row[mapping.credit] ?? '') ?? 0; amount = Math.abs(credit) - Math.abs(debit); }
-    if (!validColumns || !date || !description || amount === null || amount === 0) { rejected++; continue; }
-    if (mapping.expensePositive) amount = -amount;
-    const merchant = normalizeMerchant(description); const key = fingerprint({ date, merchant, amount, currency }); const occurrence = (counts.get(key) ?? 0) + 1; counts.set(key, occurrence);
-    transactions.push({ id: `${key}|${occurrence}`, date, merchant, description, amount, currency, category: amount > 0 ? 'income' : categorize(description), excluded: excluded(description), sample });
-  }
+  const read = (m: Mapping) => {
+    const transactions: Transaction[] = [];
+    const counts = new Map<string, number>(); let rejected = 0;
+    for (const row of parsed.data) {
+      const date = parseDate(row[m.date] ?? '', m.dateOrder);
+      const description = maskSensitive(row[m.description] ?? '').trim();
+      let amount = m.amount ? parseAmount(row[m.amount] ?? '') : null;
+      if (!m.amount) { const debit = parseAmount(row[m.debit] ?? '') ?? 0; const credit = parseAmount(row[m.credit] ?? '') ?? 0; amount = Math.abs(credit) - Math.abs(debit); }
+      if (!validColumns || !date || !description || amount === null || amount === 0) { rejected++; continue; }
+      if (m.expensePositive) amount = -amount;
+      const merchant = normalizeMerchant(description); const key = fingerprint({ date, merchant, amount, currency }); const occurrence = (counts.get(key) ?? 0) + 1; counts.set(key, occurrence);
+      transactions.push({ id: `${key}|${occurrence}`, date, merchant, description, amount, currency, category: amount > 0 ? 'income' : categorize(description), excluded: excluded(description), sample });
+    }
+    return { transactions, rejected };
+  };
+  let { transactions, rejected } = read(mapping);
+  // Only a single signed amount column can hide the card convention; the user confirms the sign on the review step (default: purchases are spending).
+  const positivePurchases = !custom && Boolean(mapping.amount) && positivePurchaseFile(transactions);
+  if (positivePurchases) { mapping = { ...mapping, expensePositive: true }; ({ transactions, rejected } = read(mapping)); }
   const ambiguousDates = !custom && parsed.data.some(row => { const value = row[mapping.date] ?? ''; const match = value.match(/^(\d{1,2})[-/](\d{1,2})[-/]/); return match && Number(match[1]) <= 12 && Number(match[2]) <= 12; });
-  // An explicit mapping confirms dates and signs; default detection remains conservative.
-  return { transactions, headers, rows: parsed.data, mapping, needsMapping: !validColumns || rejected > 0 || Boolean(ambiguousDates) || parsed.errors.length > 0, rejected, currency };
+  // An explicit mapping confirms dates and signs; default detection remains conservative, and numbered columns are always confirmed.
+  return { transactions, headers, rows: parsed.data, mapping, needsMapping: !validColumns || rejected > 0 || Boolean(ambiguousDates) || parsed.errors.length > 0 || (noHeader && !custom), rejected, currency, positivePurchases, noHeader };
 }
 export function monthsBetween(start: string, end: string) { const a = start.split('-').map(Number), b = end.split('-').map(Number); return ((b[0] ?? 0) - (a[0] ?? 0)) * 12 + (b[1] ?? 0) - (a[1] ?? 0) + 1; }
 export function addMonths(month: string, count: number) { const [y = 2026, m = 1] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + count, 1)).toISOString().slice(0, 10); }
