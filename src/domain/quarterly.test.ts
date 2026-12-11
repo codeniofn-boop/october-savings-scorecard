@@ -217,3 +217,21 @@ describe('Person-to-person payments in the report',()=>{
     expect(report.suggestions.some(s=>s.merchant===personalTransfer)).toBe(false);
   });
 });
+
+describe('Transit fares and passes', () => {
+  it('never suggests "one fewer trip" for transit top-ups like PRESTO', async () => {
+    const { buildQuarterlyReport } = await import('./quarterly');
+    const { parseCSV } = await import('./engine');
+    const lines = ['Date,Description,Amount'];
+    for (const m of ['07', '08', '09']) {
+      for (const d of ['02', '09', '16', '23']) lines.push(`2026-${m}-${d},PRESTO FARE/K3F7,-20.00`);
+      for (const d of ['04', '11', '18']) lines.push(`2026-${m}-${d},UBER CANADA/UBERTRIP TORONTO ON,-24.00`);
+      lines.push(`2026-${m}-01,PAYROLL NORTHWIND,2500.00`);
+    }
+    const { transactions } = parseCSV(lines.join('\n'), undefined, false, 'CAD');
+    const report = buildQuarterlyReport(transactions, cadGoal);
+    const titles = report.suggestions.map(s => s.title);
+    expect(titles.some(t => /fewer trip to PRESTO/i.test(t))).toBe(false);
+    expect(titles.some(t => /fewer trip to Uber/i.test(t))).toBe(true);
+  });
+});

@@ -118,9 +118,14 @@ export function reminderIcs(dayOfMonth: number, now: Date, url: string): string 
 
 const personalTransfers = 'personal transfers';
 const billCategories: Category[] = ['housing', 'utilities', 'subscriptions'];
+// Rent paid by e-Transfer is a bill like any other; other payments to people are left out.
+const rentByTransfer = 'Rent (e-Transfer)';
 const chargesByMerchant = (rows: Transaction[]) => {
   const groups = new Map<string, Transaction[]>();
-  for (const t of spendingRows(rows)) if (t.merchant !== personalTransfers) groups.set(t.merchant, [...(groups.get(t.merchant) ?? []), t]);
+  for (const t of spendingRows(rows)) {
+    const key = t.merchant !== personalTransfers ? t.merchant : t.category === 'housing' ? rentByTransfer : null;
+    if (key) groups.set(key, [...(groups.get(key) ?? []), t]);
+  }
   return groups;
 };
 

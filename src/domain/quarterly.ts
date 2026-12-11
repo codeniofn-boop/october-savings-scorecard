@@ -269,7 +269,9 @@ function evaluateGroup(group: SpendingGroup, allGroups: SpendingGroup[]): { sugg
   if (group.category === 'subscriptions' && recurringMonths >= 2) {
     add('cancel', withSavings(suggestionBase(group, 'cancel', `Cancel ${group.name}`, `Cancelling this recurring charge would free up ${money(group.monthlyAverage, group.currency)} a month, based on your statement amounts.`, 'Easy'), { baseline: group.monthlyAverage, target: 0, metric: 'spend', confidence: 'exact', source: 'transactions' }, { low: group.monthlyAverage, high: group.monthlyAverage }));
   }
-  const hasTripReduction = ['dining', 'shopping', 'entertainment', 'travel', 'transport', 'groceries'].includes(group.category) && monthlyTrips >= 2;
+  // Transit top-ups and passes (PRESTO, Compass, OPUS…) aren't trips to cut: loading a card covers many rides.
+  const transitFare = group.category === 'transport' && /\b(presto|compass|opus|ttc|go transit|translink|stm|oc transpo|transit|fare|metropass)\b/i.test(`${group.name} ${group.merchant}`);
+  const hasTripReduction = ['dining', 'shopping', 'entertainment', 'travel', 'transport', 'groceries'].includes(group.category) && monthlyTrips >= 2 && !transitFare;
   if (hasTripReduction) {
     add('reduce', withSavings(suggestionBase(group, 'reduce', `One fewer trip to ${group.name}`, `Go from ${monthlyTrips} to ${monthlyTrips - 1} purchases in a typical month. Savings use your own average purchase.`, monthlyTrips >= 6 ? 'Easy' : 'Moderate'), { baseline: monthlyTrips, target: monthlyTrips - 1, metric: 'count', confidence: 'exact', source: 'transactions' }, { low: oneFewerTrip, high: oneFewerTrip }));
   }

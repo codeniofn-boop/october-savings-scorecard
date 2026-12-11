@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { displayMerchantName } from './merchant';
 import type { Category, Commitment, Goal, Transaction } from './engine';
 import { checkInAdjustment, checkInCommitments, compareMonth, goalProgress, goalWhatIf, monthAlerts, monthlyTrend, reminderIcs, statementMonths, suggestedSaved, upcomingBills } from './monthly';
 
@@ -194,6 +195,17 @@ describe('Coming up', () => {
       tx('2026-09-30', 'hydro one', -9000, 'utilities'),
     ];
     expect(upcomingBills(rows, 'CAD', '2026-09')).toEqual([]);
+  });
+});
+
+describe('Rent paid by e-Transfer', () => {
+  it('shows up in Coming up bills as rent, while other e-Transfers stay out', () => {
+    const rows = [
+      tx('2026-08-01', 'personal transfers', -215000, 'housing'), tx('2026-09-01', 'personal transfers', -215000, 'housing'),
+      tx('2026-08-12', 'personal transfers', -4000, 'other'), tx('2026-09-14', 'personal transfers', -2500, 'other'),
+    ];
+    expect(upcomingBills(rows, 'CAD', '2026-09')).toEqual([{ merchant: 'Rent (e-Transfer)', category: 'housing', day: 1, amount: 215000, month: '2026-10' }]);
+    expect(displayMerchantName('Rent (e-Transfer)', 'housing')).toBe('Rent (e-Transfer)');
   });
 });
 

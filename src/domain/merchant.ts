@@ -46,7 +46,7 @@ export function cleanMerchant(description: string): string {
   return tokens.join(' ').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export const merchantDisplayNames: Record<string, string> = { 'uber': 'Uber', 'uber eats': 'Uber Eats', 'tim hortons': 'Tim Hortons', 'mac s convenience': "Mac's Convenience", 'amazon': 'Amazon', 'amazon prime': 'Amazon Prime', 'a and w': 'A&W', 'presto': 'PRESTO', 'compass': 'Compass Card', 'lcbo': 'LCBO', '7 eleven': '7-Eleven', 'mcdonald s': "McDonald's", 'doordash': 'DoorDash', 'personal transfers': 'e-Transfers and personal payments' };
+export const merchantDisplayNames: Record<string, string> = { 'rent (e-transfer)': 'Rent (e-Transfer)', 'uber': 'Uber', 'uber eats': 'Uber Eats', 'tim hortons': 'Tim Hortons', 'mac s convenience': "Mac's Convenience", 'amazon': 'Amazon', 'amazon prime': 'Amazon Prime', 'a and w': 'A&W', 'presto': 'PRESTO', 'compass': 'Compass Card', 'lcbo': 'LCBO', '7 eleven': '7-Eleven', 'mcdonald s': "McDonald's", 'doordash': 'DoorDash', 'personal transfers': 'e-Transfers and personal payments' };
 // Brand spellings for single words inside longer names ("cvs pharmacy" → "CVS Pharmacy").
 const brandWords: Record<string, string> = { doordash: 'DoorDash', cvs: 'CVS', ubereats: 'Uber Eats', lcbo: 'LCBO', ikea: 'IKEA', bmo: 'BMO', rbc: 'RBC', td: 'TD', cibc: 'CIBC', ttc: 'TTC', hbo: 'HBO', youtube: 'YouTube', iphone: 'iPhone', paypal: 'PayPal', freshco: 'FreshCo', homesense: 'HomeSense', goodlife: 'GoodLife', winners: 'Winners', 'mcdonald': "McDonald's" };
 const keepLower = new Set(['and', 'of', 'the', 'at', 'on', 'for', 'to', 'a']);
