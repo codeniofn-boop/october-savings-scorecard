@@ -63,6 +63,9 @@ export function parseAmount(value: string): number | null {
   // Bank suffixes: "12.34-" and "12.34 DR" are money out, "12.34 CR" is money in.
   const suffix = value.trim().match(/^(.*?)\s*(-|DR|CR)$/i);
   if (suffix && suffix[1] && !/^[+-]/.test(suffix[1].trim())) { const base = parseAmount(suffix[1]); return base === null ? null : suffix[2]!.toUpperCase() === 'CR' ? Math.abs(base) : -Math.abs(base); }
+  // French-style "4,85" or "2 100,00 $": a comma followed by exactly two digits at the end is the decimal mark.
+  const frenchDecimal = value.trim().replace(/\s*\$$/, '').match(/^([+-]?\(?)(\d{1,3}(?:[\s\u00a0.]\d{3})*|\d+),(\d{2})(\)?)$/);
+  if (frenchDecimal) return parseAmount(`${frenchDecimal[1]}${frenchDecimal[2]!.replace(/[\s\u00a0.]/g, '')}.${frenchDecimal[3]}${frenchDecimal[4]}`);
   const cleaned = value.trim().replace(/(?:CA|US|C)?\$/gi, '').replace(/[£€,\s]/g, '').replace(/^\((.*)\)$/, '-$1'); if (!cleaned || !/^[+-]?\d+(\.\d{1,2})?$/.test(cleaned)) return null; return Math.round(Number(cleaned) * 100); }
 export function fingerprint(t: Pick<Transaction, 'date' | 'merchant' | 'amount'> & { currency?: Currency }) { const base = `${t.date}|${t.merchant}|${t.amount}`; return t.currency === 'CAD' ? `CAD|${base}` : base; }
 export function deduplicate(existing: Transaction[], incoming: Transaction[]) { const found = new Set(existing.map(t => t.id)); return [...existing, ...incoming.filter(t => { if (found.has(t.id)) return false; found.add(t.id); return true; })]; }
@@ -84,15 +87,35 @@ function guessColumns(headers: string[], rows: Record<string, string>[]): Pick<M
   if (second && filled(first).every((f, i) => f !== filled(second)[i])) return { date, description, amount: '', debit: first, credit: second };
   return { date, description, amount: '', debit: '', credit: '' };
 }
+// Column names Canadian and US banks use, in order of preference (English and French). The first pattern that matches a header wins.
+const columnNames = {
+  date: [/^(transaction |posting |posted )?date$/i, /^(transaction|transfer) date$|^date (posted|of transaction|de (la )?transaction|d'op[ée]ration)$/i, /^date/i, /date$/i],
+  description: [/^(description( 1)?|merchant name|name|payee|transaction details|details|libell[ée]|transaction description)$/i, /description|merchant name|payee|details|libell[ée]/i, /merchant|memo/i],
+  amount: [/^(amount|montant|cad\$|amount \(cad\)|transaction amount)$/i, /transaction amount|^amount|montant/i],
+  debit: [/d[ée]bit|withdrawal|retrait|funds out|money out|paid out|^charges?$/i],
+  credit: [/cr[ée]dit|deposit|d[ée]p[ôo]t|funds in|money in|paid in/i],
+};
+function headerColumns(headers: string[]): Pick<Mapping, 'date' | 'description' | 'amount' | 'debit' | 'credit'> {
+  const pick = (patterns: RegExp[], skip: string[] = []) => { for (const p of patterns) { const found = headers.find(h => !skip.includes(h) && p.test(h)); if (found) return found; } return ''; };
+  const date = pick(columnNames.date);
+  const description = pick(columnNames.description, [date]);
+  const amount = pick(columnNames.amount, [date, description]);
+  return { date, description, amount, debit: pick(columnNames.debit, [date, description, amount]), credit: pick(columnNames.credit, [date, description, amount]) };
+}
+/** Some banks put a few lines above the column names ("Following data is valid as of …"): start from the first row that looks like column names. */
+function dropPreamble(text: string) {
+  const lines = text.split(/\r?\n/);
+  const start = lines.slice(0, 15).findIndex(line => { const cells = Papa.parse<string[]>(line).data[0] ?? []; return cells.length >= 3 && cells.some(c => /date/i.test(c)) && !isDataRow(cells); });
+  return start > 0 ? lines.slice(start).join('\n') : text;
+}
 export function parseCSV(text: string, custom?: Mapping, sample = false, currency: Currency = 'USD'): ParseResult {
-  const clean = text.replace(/^\uFEFF/, '');
+  const clean = dropPreamble(text.replace(/^\uFEFF/, ''));
   const firstRow = Papa.parse<string[]>(clean, { preview: 1, skipEmptyLines: 'greedy' }).data[0] ?? [];
   const noHeader = isDataRow(firstRow);
   let parsed: { data: Record<string, string>[]; errors: unknown[] }, headers: string[];
   if (noHeader) { const grid = Papa.parse<string[]>(clean, { skipEmptyLines: 'greedy' }); headers = Array.from({ length: Math.max(...grid.data.map(r => r.length)) }, (_, i) => `Column ${i + 1}`); parsed = { data: grid.data.map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? '']))), errors: grid.errors }; }
   else { const withHeader = Papa.parse<Record<string, string>>(clean, { header: true, skipEmptyLines: 'greedy', transformHeader: h => h.trim() }); headers = withHeader.meta.fields ?? []; parsed = withHeader; }
-  const find = (pattern: RegExp) => headers.find(h => pattern.test(h)) ?? '';
-  let mapping: Mapping = custom ?? { ...(noHeader ? guessColumns(headers, parsed.data) : { date: find(/^(transaction |posting |posted )?date$/i), description: find(/description|merchant|memo|payee|details/i), amount: find(/^amount$|transaction amount/i), debit: find(/debit|withdrawal|charge/i), credit: find(/credit|deposit/i) }), dateOrder: 'MDY', expensePositive: false };
+  let mapping: Mapping = custom ?? { ...(noHeader ? guessColumns(headers, parsed.data) : headerColumns(headers)), dateOrder: 'MDY', expensePositive: false };
   const validColumns = Boolean(mapping.date && mapping.description && (mapping.amount || (mapping.debit && mapping.credit)));
   const read = (m: Mapping) => {
     const transactions: Transaction[] = [];
